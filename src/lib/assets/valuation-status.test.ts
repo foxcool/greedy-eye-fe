@@ -41,3 +41,32 @@ describe('contested ticker', () => {
     expect(text).not.toContain('none has ever answered')
   })
 })
+
+// An unpriced reason is a fact about the asset's quote, so the capped coverage
+// sample must not split two positions of one asset into two answers: the one
+// outside the sample would otherwise say the reason was not disclosed, right
+// below its twin stating it.
+describe('per-asset reason fallback', () => {
+  it('gives a position outside the sample the reason recorded for its twin', () => {
+    const twin: Holding = { ...holding, id: 'h-2', accountId: 'acc-2' }
+    const coverage: ValuationCoverage = {
+      unpriced: [{ holdingId: 'h-1', assetId: 'a-1', reason: 'UNPRICED_REASON_THIN_MARKET' }],
+      unpricedTruncated: true,
+      unpricedCount: 80,
+    }
+    // A stored price exists: without the fallback this record alone would read
+    // the outside position as priced-unusable.
+    const pricing = {
+      state: 'known',
+      status: { assetId: 'a-1', everPriced: true, lastAskedAt: '2026-10-02T00:00:00Z' },
+    } as const
+
+    for (const h of [holding, twin]) {
+      const status = holdingStatus(h, undefined, coverage, false, pricing)
+      expect(status).toMatchObject({ kind: 'unpriced', reason: 'THIN_MARKET' })
+      const text = statusExplanation(status)
+      expect(text).toContain('too thin to sell this position')
+      expect(text).not.toContain('did not disclose it')
+    }
+  })
+})

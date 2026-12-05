@@ -77,9 +77,12 @@ export function derivedLabelContract(asset: Asset): ContractRef | undefined {
   return tagged ? { address: tagged.slice(CONTRACT_TAG.length) } : undefined
 }
 
-/** The CoinGecko id among the asset's external refs, if one was ever bound. */
+/**
+ * The CoinGecko id among the asset's external refs, if one was ever bound.
+ * The namespace is compared in any case, as the backend matches it on write.
+ */
 export function coingeckoRef(asset: Asset): AssetExternalRef | undefined {
-  return asset.externalRefs?.find((r) => r.source === 'coingecko')
+  return asset.externalRefs?.find((r) => r.source.toLowerCase() === 'coingecko')
 }
 
 /**

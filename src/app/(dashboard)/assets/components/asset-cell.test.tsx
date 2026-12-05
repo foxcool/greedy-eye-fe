@@ -74,6 +74,15 @@ describe('ExternalAssetLink', () => {
     )
   })
 
+  it('reads the coingecko namespace in any case', () => {
+    const ref = { ...geckoRef('bitcoin'), source: 'CoinGecko' }
+    render(<ExternalAssetLink asset={listed('BTC', [ref])} />)
+    expect(screen.getByRole('link', { name: 'BTC on CoinGecko' })).toHaveAttribute(
+      'href',
+      'https://www.coingecko.com/en/coins/bitcoin'
+    )
+  })
+
   it('never links a per-contract USDT to CoinGecko by its ticker', () => {
     render(<ExternalAssetLink asset={listed('USDT', [], [`contract:${address}`])} />)
     expect(screen.queryByRole('link', { name: /CoinGecko/ })).not.toBeInTheDocument()

@@ -3,8 +3,7 @@
 import { ExternalLink } from 'lucide-react'
 import { AssetLink } from '@/components/asset/asset-link'
 import { ContractAddress } from '@/components/asset/contract-address'
-import { coingeckoIdBySymbol } from '@/hooks/use-prices'
-import { coingeckoUrl, contractRef, contractUrl, derivedLabelContract } from '@/lib/assets/links'
+import { coingeckoRef, coingeckoUrl, contractRef, contractUrl, derivedLabelContract } from '@/lib/assets/links'
 import type { Asset } from '@/lib/api/backend-types'
 import { cn } from '@/lib/utils'
 import { VerdictBadge } from './verdict-badge'
@@ -52,13 +51,14 @@ export function AssetCell({
  * opens the card, and one text target meaning two destinations is how a reader
  * lands on etherscan when they wanted the asset.
  *
- * The CoinGecko id still comes from `coingeckoIdBySymbol`, derived from mock data
- * and covering about fifteen demo tokens. The real id is an external ref that only
- * GetAsset carries, and the card links it; a list cannot afford that call per row.
+ * CoinGecko is linked only from the asset's bound `coingecko` ref, which the list
+ * reads load (`LIST_REF_SOURCES` in assets-api). A symbol never stands in for it:
+ * a per-contract USDT row shares the ticker with the real one, and an unbound
+ * asset gets the explorer link or none rather than a guessed coin page.
  */
 export function ExternalAssetLink({ asset, className }: { asset?: Asset; className?: string }) {
   if (!asset) return null
-  const coingeckoId = asset.symbol && coingeckoIdBySymbol[asset.symbol.toUpperCase()]
+  const coingeckoId = coingeckoRef(asset)?.ref
   const href = coingeckoId ? coingeckoUrl(coingeckoId) : contractUrl(contractRef(asset))
   if (!href) return null
   return (

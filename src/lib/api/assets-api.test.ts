@@ -30,12 +30,20 @@ describe('listAssetsByIds', () => {
     expect((sent[0].ids as string[]).length).toBe(1000)
     expect((sent[1].ids as string[]).length).toBe(500)
   })
+
+  it('loads the coingecko refs in the same request, not one call per asset', async () => {
+    await listAssetsByIds(['a', 'b', 'c'])
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(bodies()[0].refSources).toEqual(['coingecko'])
+  })
 })
 
 describe('searchAssets', () => {
   it('sends the query and reads one page, reporting that more matched', async () => {
     const page = await searchAssets({ query: 'usdt', identityVerdict: 'scam', pageSize: 200 })
-    expect(bodies()).toEqual([{ query: 'usdt', identityVerdict: 'scam', pageSize: 200 }])
+    expect(bodies()).toEqual([
+      { query: 'usdt', identityVerdict: 'scam', pageSize: 200, refSources: ['coingecko'] },
+    ])
     expect(page.truncated).toBe(true)
   })
 })

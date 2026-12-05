@@ -235,9 +235,10 @@ export interface Asset {
   verdictSetAt?: string
   // Identities in external namespaces, and the situational risks on the asset.
   //
-  // Both are POPULATED BY GetAsset ONLY. Read an empty array from listAssets as
-  // "not loaded", never as "this asset has none" — the backend says the same
-  // thing on both fields, because proto3 cannot tell the two apart.
+  // GetAsset populates both. ListAssets populates externalRefs only in the
+  // namespaces the request names in refSources, and riskFlags never. Read an
+  // empty array outside those as "not loaded", never as "this asset has none" —
+  // proto3 cannot tell the two apart.
   externalRefs?: AssetExternalRef[]
   riskFlags?: AssetRiskFlag[]
   createdAt: string

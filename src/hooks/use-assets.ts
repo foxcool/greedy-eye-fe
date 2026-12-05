@@ -51,9 +51,10 @@ export function useAssetSearch(query: string, verdicts: IdentityVerdict[] | unde
   })
 }
 
-// useAsset fetches one asset with its external refs and risk flags, which the
-// list query never carries. Cached under its own key for that reason: a row from
-// ['assets'] would satisfy the query while silently missing both.
+// useAsset fetches one asset with all its external refs and its risk flags; the
+// list query carries only the coingecko refs and no flags. Cached under its own
+// key for that reason: a row from ['assets'] would satisfy the query while
+// silently missing both.
 export function useAsset(id: string | undefined) {
   return useQuery({
     queryKey: ['asset', id],

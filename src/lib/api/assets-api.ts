@@ -17,6 +17,13 @@ const RPC = (method: string) => `/eye.v1.MarketDataService/${method}`
 // The server caps an id list per request.
 const MAX_IDS_PER_REQUEST = 1000
 
+// External-ref namespaces every asset list loads. A list row links the asset to
+// CoinGecko only through its bound coin id — a symbol is not an identity — and
+// the backend loads the refs of a whole page in one read, so asking costs no
+// request per row. On-chain refs are not asked for: a row shows the contract
+// from its tag.
+const LIST_REF_SOURCES = ['coingecko']
+
 // The catalogue is never paged into the browser: an asset read either names
 // its ids (listAssetsByIds) or is one page of a search (searchAssets).
 //
@@ -33,7 +40,11 @@ export async function listAssetsByIds(ids: string[]): Promise<Asset[]> {
   const pages = await Promise.all(
     chunks.map((chunk) =>
       apiClient
-        .post<{ assets?: Asset[] }>(RPC('ListAssets'), { ids: chunk, pageSize: chunk.length })
+        .post<{ assets?: Asset[] }>(RPC('ListAssets'), {
+          ids: chunk,
+          pageSize: chunk.length,
+          refSources: LIST_REF_SOURCES,
+        })
         .then((res) => res.assets ?? [])
     )
   )
@@ -53,16 +64,16 @@ export async function searchAssets(opts: {
   identityVerdict?: IdentityVerdict
   pageSize: number
 }): Promise<AssetSearchPage> {
-  const body: Record<string, unknown> = { pageSize: opts.pageSize }
+  const body: Record<string, unknown> = { pageSize: opts.pageSize, refSources: LIST_REF_SOURCES }
   if (opts.query) body['query'] = opts.query
   if (opts.identityVerdict) body['identityVerdict'] = opts.identityVerdict
   const res = await apiClient.post<{ assets?: Asset[]; nextPageToken?: string }>(RPC('ListAssets'), body)
   return { assets: res.assets ?? [], truncated: Boolean(res.nextPageToken) }
 }
 
-// getAsset is the only RPC that loads external refs and risk flags. Every other
-// asset read returns them empty, and an empty list there means "not loaded" —
-// so a view that shows bindings or risk has to fetch through here.
+// getAsset is the only RPC that loads every external ref and the risk flags. The
+// list reads above load the LIST_REF_SOURCES refs alone, and no other read
+// loads any — so a view that shows bindings or risk has to fetch through here.
 export async function getAsset(id: string): Promise<Asset> {
   return apiClient.post<Asset>(RPC('GetAsset'), { id })
 }

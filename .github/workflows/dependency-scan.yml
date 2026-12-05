@@ -33,8 +33,10 @@ jobs:
       # Audit only what ships to production. Dev-only advisories sit in the
       # test/lint toolchain (currently vitest 3, patched only in the vitest 5
       # major) and never reach the runtime bundle, so they must not turn the
-      # nightly scan red.
-      - run: npm audit --omit=dev --audit-level=high
+      # nightly scan red. Moderate counts: the next build's own security gate
+      # aborts on moderate advisories in coding-agent sessions, so a laxer
+      # level here let a lockfile pass CI that fails to build locally.
+      - run: npm audit --omit=dev --audit-level=moderate
 
   report:
     name: Open an issue for a red nightly scan

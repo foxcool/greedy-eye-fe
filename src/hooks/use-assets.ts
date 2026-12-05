@@ -204,9 +204,13 @@ export function useDeleteAssetExternalRef() {
   return useMutation({
     mutationFn: ({ assetId, id }: { assetId: string; id: string }) =>
       deleteAssetExternalRef(assetId, id),
-    // Refs ride on the single-asset query only. Holdings do not move here: the
-    // next sync re-resolves the contract, so there is nothing else to refetch.
+    // The list reads carry coingecko refs too, and a row must not keep linking
+    // an id the admin just removed. Holdings do not move here: the next sync
+    // re-resolves the contract.
     onSuccess: (_void, { assetId }) =>
-      qc.invalidateQueries({ queryKey: ['asset', assetId] }),
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['asset', assetId] }),
+        qc.invalidateQueries({ queryKey: ['assets'] }),
+      ]),
   })
 }

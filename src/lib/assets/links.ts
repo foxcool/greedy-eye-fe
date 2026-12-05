@@ -35,10 +35,9 @@ export interface ContractRef {
  * The asset's on-chain identity, preferring the external ref that names its
  * chain and falling back to the chainless tag.
  *
- * Note that `externalRefs` is populated by GetAsset alone — from ListAssets it
- * is always empty, and an empty list there means "not loaded", never "this asset
- * has none". So a list view legitimately gets a ref with no chain, and a detail
- * view gets the full one.
+ * Note that a list read loads no on-chain refs (only GetAsset does), and an
+ * absent one there means "not loaded", never "this asset has none". So a list
+ * view legitimately gets a ref with no chain, and a detail view gets the full one.
  */
 export function contractRef(asset: Asset): ContractRef | undefined {
   const onchain = asset.externalRefs?.find((r) => r.source.startsWith(ONCHAIN_SOURCE))
@@ -78,9 +77,12 @@ export function derivedLabelContract(asset: Asset): ContractRef | undefined {
   return tagged ? { address: tagged.slice(CONTRACT_TAG.length) } : undefined
 }
 
-/** The CoinGecko id among the asset's external refs, if one was ever bound. */
+/**
+ * The CoinGecko id among the asset's external refs, if one was ever bound.
+ * The namespace is compared in any case, as the backend matches it on write.
+ */
 export function coingeckoRef(asset: Asset): AssetExternalRef | undefined {
-  return asset.externalRefs?.find((r) => r.source === 'coingecko')
+  return asset.externalRefs?.find((r) => r.source.toLowerCase() === 'coingecko')
 }
 
 /**

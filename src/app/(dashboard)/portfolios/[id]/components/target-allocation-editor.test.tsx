@@ -57,8 +57,8 @@ describe('TargetAllocationEditor', () => {
 
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ targets: { gone: 5, usdt: 10 } }))
     expect(listAssetsBodies()).toEqual([
-      { ids: ['gone'], pageSize: 1 },
-      { query: 'usdt', pageSize: 50 },
+      { ids: ['gone'], pageSize: 1, refSources: ['coingecko'] },
+      { query: 'usdt', pageSize: 50, refSources: ['coingecko'] },
     ])
   })
 })

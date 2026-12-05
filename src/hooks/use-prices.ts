@@ -1,7 +1,7 @@
 'use client'
 
 import { useQuery } from '@tanstack/react-query'
-import { mockPrices, rawHoldings } from '@/lib/mocks'
+import { mockPrices } from '@/lib/mocks'
 import { listPortfolios } from '@/lib/api/portfolio-api'
 import { fetchPortfolioPriceMap, type PriceMapResult } from '@/lib/api/price-map'
 import { USE_BACKEND } from '@/lib/config/data-source'
@@ -26,8 +26,3 @@ export function usePrices() {
     staleTime: 5 * 60 * 1000,
   })
 }
-
-/** Symbol (uppercase) → CoinGecko id, for external info links only. */
-export const coingeckoIdBySymbol: Record<string, string> = Object.fromEntries(
-  rawHoldings.map((h) => [h.symbol.toUpperCase(), h.assetId])
-)

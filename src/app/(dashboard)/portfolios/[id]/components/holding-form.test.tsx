@@ -87,6 +87,6 @@ describe('HoldingForm, new holding', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(onSubmit).toHaveBeenCalledWith({ assetId: 'as1', accountId: 'ac1', amountRaw: '150000000', decimals: 8 })
-    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toEqual({ query: 'tkn', pageSize: 50 })
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toEqual({ query: 'tkn', pageSize: 50, refSources: ['coingecko'] })
   })
 })

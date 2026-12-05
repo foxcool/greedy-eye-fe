@@ -43,7 +43,7 @@ describe('CatalogTab', () => {
     fireEvent.change(screen.getByPlaceholderText(/Search name/), { target: { value: 'usdt' } })
 
     expect(await screen.findByText('Tether')).toBeInTheDocument()
-    expect(listAssetsBodies()).toEqual([{ pageSize: 200, query: 'usdt' }])
+    expect(listAssetsBodies()).toEqual([{ pageSize: 200, query: 'usdt', refSources: ['coingecko'] }])
   })
 
   it('asks for each flagged verdict, since "flagged" is three of them', async () => {

@@ -14,7 +14,7 @@ import {
   getAllocationChartData,
   mockPrices,
 } from '@/lib/mocks'
-import type { PortfolioSummary, AllocationSlice, ValuationCoverage } from '@/lib/types/portfolio-view'
+import type { PortfolioSummary, AllocationSlice, ValuationCoverage, ExcludedHoldings } from '@/lib/types/portfolio-view'
 import { listPortfolios, listHoldings, listAccounts, calculatePortfolioValue } from '@/lib/api/portfolio-api'
 import { listAssetsByIds } from '@/lib/api/assets-api'
 import { fetchPortfolioPriceMap } from '@/lib/api/price-map'
@@ -46,6 +46,22 @@ function mergeCoverage(values: (PortfolioValueResponse | null)[]): ValuationCove
       unpricedTruncated: acc.unpricedTruncated || (c.unpricedTruncated ?? false),
     }
   }, {})
+}
+
+/**
+ * Sum what the backend kept out of each total. Takes the same per-portfolio
+ * responses the total is summed from, so a portfolio flagged out of totals is
+ * left out of this line too. Amounts are scaled by their own decimals, as the
+ * total is.
+ */
+export function mergeExcluded(values: (PortfolioValueResponse | null)[]): ExcludedHoldings {
+  return values.reduce<ExcludedHoldings>(
+    (acc, v) => ({
+      count: acc.count + Number(v?.excludedCount ?? 0),
+      value: acc.value + holdingToDecimal(v?.excludedValueAmount, v?.decimals ?? 0),
+    }),
+    { count: 0, value: 0 }
+  )
 }
 
 export function usePortfolio() {
@@ -122,6 +138,7 @@ export function usePortfolio() {
           ...portfolio,
           totalValue,
           coverage: mergeCoverage(beValues),
+          excluded: mergeExcluded(beValues),
           isLivePrices: priceResult.isLive,
           dataSource: 'backend' as const,
         }

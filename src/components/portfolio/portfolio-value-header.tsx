@@ -3,6 +3,7 @@
 import { usePortfolio } from '@/hooks/use-portfolio'
 import { formatCurrency, formatPercentage } from '@/lib/mocks'
 import { WifiOff } from 'lucide-react'
+import { ExcludedHoldingsLine } from './excluded-holdings-line'
 
 // Chrome-less value block: total, 24h change and provenance meta, laid out to sit
 // as the header band of another card (see HeatmapCard's `header` prop) rather than
@@ -42,6 +43,7 @@ export function PortfolioValueHeader() {
           {formatPercentage(weightedChange)} ({formatCurrency(changeValue)}) 24h
         </span>
       </div>
+      <ExcludedHoldingsLine excluded={portfolio.excluded} />
 
       {/* No coverage banner here on purpose. ADR-008 exists for one case: real
           money the system failed to value, the way a portfolio of live FinEx

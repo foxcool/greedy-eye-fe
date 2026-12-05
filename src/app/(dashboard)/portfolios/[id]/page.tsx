@@ -11,7 +11,6 @@ import {
   AllocationTargets,
   HoldingsTable,
 } from '@/components/portfolio'
-import { ExcludedHoldingsLine } from '@/components/portfolio/excluded-holdings-line'
 import { HoldingsManager } from './components/holdings-manager'
 import { PortfolioSettings } from './components/portfolio-settings'
 import { PortfolioScopeProvider } from '@/lib/portfolio-scope'
@@ -36,8 +35,6 @@ function ScopedTotalValue() {
           ? '…'
           : `$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
       </p>
-      {/* Here rather than in the Overview header: this total stays on every tab. */}
-      <ExcludedHoldingsLine excluded={portfolio?.excluded} />
     </div>
   )
 }
@@ -101,7 +98,7 @@ export default function PortfolioDetailPage({ params }: PageProps) {
           </TabsList>
 
           <TabsContent value="overview" className="space-y-6 pt-4">
-            <PortfolioHeatmap header={<PortfolioValueHeader showExcluded={false} />} />
+            <PortfolioHeatmap header={<PortfolioValueHeader />} />
             <AllocationTargets />
             <div>
               <h2 className="text-lg font-medium text-foreground mb-4">Holdings</h2>

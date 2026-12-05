@@ -54,21 +54,11 @@ export interface UnpricedHolding {
   reason?: string
 }
 
-// Holdings the backend valued but kept out of the total (quarantined or
-// excluded), as reported by CalculatePortfolioValue. Value is in the quote
-// currency, already scaled by the response's decimals.
-export interface ExcludedHoldings {
-  count: number
-  value: number
-}
-
 export interface PortfolioSummary {
   totalValue: number
   holdings: PortfolioHolding[]
   /** Merged across the portfolios this summary covers; absent in demo mode. */
   coverage?: ValuationCoverage
-  /** Summed over the same portfolios as totalValue; absent in demo mode. */
-  excluded?: ExcludedHoldings
   allocations: TargetAllocation[]
   lastUpdated: Date
   isLivePrices?: boolean          // true if prices from live API

@@ -21,11 +21,6 @@ const holdings = [
   { id: 'h2', amount: '500000000', decimals: 8, assetId: 'eth', accountId: 'a1', portfolioId: 'paper' },
 ]
 const values: Record<string, string> = { real: '100000', paper: '99335' } // cents
-// What each portfolio's valuation kept out of its total (quarantined holdings).
-const excluded: Record<string, { excludedCount: number; excludedValueAmount: string }> = {
-  real: { excludedCount: 2, excludedValueAmount: '5000' },
-  paper: { excludedCount: 7, excludedValueAmount: '70000' },
-}
 
 function requestsTo(method: string) {
   return vi.mocked(fetch).mock.calls
@@ -44,7 +39,7 @@ beforeEach(() => {
               : req.omitExcludedFromTotals ? h.portfolioId !== 'paper'
               : true),
         }
-      : url.endsWith('/CalculatePortfolioValue') ? { portfolioId: req.portfolioId, totalValueAmount: values[req.portfolioId], decimals: 2, ...excluded[req.portfolioId] }
+      : url.endsWith('/CalculatePortfolioValue') ? { portfolioId: req.portfolioId, totalValueAmount: values[req.portfolioId], decimals: 2 }
       : url.endsWith('/ListAssets') ? { assets: (req.ids as string[]).map((id) => ({ id, symbol: id.toUpperCase(), name: id })) }
       : url.endsWith('/ListAccounts') ? { accounts: [{ id: 'a1', userId: 'u', name: 'wallet', type: 'ACCOUNT_TYPE_WALLET' }] }
       : url.endsWith('/UpdatePortfolio') ? req.portfolio
@@ -82,26 +77,6 @@ describe('a portfolio flagged out of totals', () => {
     expect(await screen.findByText('$993')).toBeInTheDocument()
     expect(screen.getByText('1 assets')).toBeInTheDocument()
     expect(requestsTo('ListHoldings')[0]).not.toHaveProperty('omitExcludedFromTotals')
-  })
-
-  it('is left out of the excluded-holdings line under the unscoped total', async () => {
-    renderWithClient(<PortfolioValueHeader />)
-
-    // Only the real portfolio's exclusions: the paper model's 7 never enter the total.
-    expect(await screen.findByRole('link', { name: '2 positions, $50 excluded' })).toHaveAttribute(
-      'href',
-      '/assets?tab=review'
-    )
-  })
-
-  it('discloses its own exclusions when scoped on its own', async () => {
-    renderWithClient(
-      <PortfolioScopeProvider portfolioId="paper">
-        <PortfolioValueHeader />
-      </PortfolioScopeProvider>
-    )
-
-    expect(await screen.findByRole('link', { name: '7 positions, $700 excluded' })).toBeInTheDocument()
   })
 
   it('carries the mark in the list, and the others do not', async () => {

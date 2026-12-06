@@ -131,10 +131,22 @@ const EXPLORERS: Record<string, { token: string; address: string }> = {
  */
 const CHAIN_AGNOSTIC_SEARCH = 'https://blockscan.com/address/'
 
+/** The multi-chain search covers EVM chains only, so only an EVM address goes there. */
+const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/
+
 /**
- * Explorer URL for an address on a chain. Unknown chain falls back to the
- * multi-chain search rather than to Ethereum; an unlisted chain returns nothing,
- * so a new chain shows a plain address instead of a link into the wrong network.
+ * TON addresses in raw form (`0:<64 hex>`, workchain prefix) or user-friendly
+ * base64url form (48 chars starting EQ/UQ/kQ/0Q). No other supported chain uses
+ * either shape, so the chain follows from the address itself.
+ */
+const TON_ADDRESS = /^-?[0-9]+:[0-9a-fA-F]{64}$|^[EUk0]Q[A-Za-z0-9_-]{46}$/
+
+/**
+ * Explorer URL for an address on a chain. With no chain known (a list read
+ * carries only the chainless `contract:` tag) the address shape decides: a TON
+ * address goes to the TON explorer, an EVM one to the multi-chain search, and
+ * anything else gets no link rather than one into a network that cannot read
+ * it. An unlisted chain returns nothing for the same reason.
  */
 export function explorerUrl(
   chain: string | undefined,
@@ -142,7 +154,11 @@ export function explorerUrl(
   kind: 'token' | 'address' = 'token'
 ): string | undefined {
   if (!address) return undefined
-  if (!chain) return `${CHAIN_AGNOSTIC_SEARCH}${address}`
+  if (!chain) {
+    if (TON_ADDRESS.test(address)) return `${EXPLORERS.ton[kind]}${address}`
+    if (EVM_ADDRESS.test(address)) return `${CHAIN_AGNOSTIC_SEARCH}${address}`
+    return undefined
+  }
   const explorer = EXPLORERS[chain]
   if (!explorer) return undefined
   return `${explorer[kind]}${address}`

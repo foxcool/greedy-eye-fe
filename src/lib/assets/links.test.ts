@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Asset, AssetExternalRef } from '@/lib/api/backend-types'
-import { derivedLabelContract, refsOnChain } from './links'
+import { derivedLabelContract, explorerUrl, refsOnChain } from './links'
 
 function ref(id: string, source: string, address: string): AssetExternalRef {
   return { id, assetId: 'a', source, ref: address, origin: 'auto', createdAt: '' }
@@ -58,5 +58,27 @@ describe('derivedLabelContract', () => {
       externalRefs: [ref('1', 'onchain:eth', '0x9999000000000000000000000000000000001111'), ref('2', 'onchain:base', address)],
     } as Asset
     expect(derivedLabelContract(bound)).toEqual({ address, chain: 'base' })
+  })
+})
+
+describe('explorerUrl without a known chain', () => {
+  // List reads carry only the chainless contract: tag, so the address shape decides.
+  it('sends a raw TON address to the TON explorer, not the EVM-only search', () => {
+    const raw = '0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe'
+    expect(explorerUrl(undefined, raw)).toBe(`https://tonviewer.com/${raw}`)
+  })
+
+  it('sends a user-friendly TON address to the TON explorer', () => {
+    const friendly = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs'
+    expect(explorerUrl(undefined, friendly)).toBe(`https://tonviewer.com/${friendly}`)
+  })
+
+  it('keeps the multi-chain search for an EVM address', () => {
+    const evm = '0xdAC17F958D2ee523a2206206994597C13D831ec7'
+    expect(explorerUrl(undefined, evm)).toBe(`https://blockscan.com/address/${evm}`)
+  })
+
+  it('gives no link for an address no known explorer can read without its chain', () => {
+    expect(explorerUrl(undefined, 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB')).toBeUndefined()
   })
 })

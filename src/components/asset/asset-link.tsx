@@ -37,6 +37,9 @@ export function AssetLink({
   return (
     <Link
       href={href}
+      // Rows render dozens of these at once; prefetching each card fetched every
+      // visible asset page on list load. The card loads on click instead.
+      prefetch={false}
       title={title}
       onClick={(e) => e.stopPropagation()}
       className={cn(

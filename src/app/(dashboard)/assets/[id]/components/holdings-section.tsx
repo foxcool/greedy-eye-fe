@@ -13,10 +13,12 @@ import { useAccounts } from '@/hooks/use-accounts'
 import { useHoldingsQuery, useUpdateHolding } from '@/hooks/use-holdings'
 import { useLatestPrice, usePricingStatus } from '@/hooks/use-assets'
 import { usePortfolio } from '@/hooks/use-portfolio'
+import { usePortfolios } from '@/hooks/use-portfolios'
 import { holdingToDecimal, type Asset } from '@/lib/api/backend-types'
 import { refsOnChain, truncateAddress } from '@/lib/assets/links'
 import { scaleConflicts } from '@/lib/assets/scale-conflicts'
 import {
+  holdingPortfolio,
   holdingStatus,
   pricingLookup,
   statusExplanation,
@@ -70,6 +72,9 @@ export function HoldingsSection({ asset }: { asset: Asset }) {
   const { data: accounts = [] } = useAccounts()
   const { data: price } = useLatestPrice(asset.id)
   const { data: summary } = usePortfolio()
+  // The holdings listed here are raw — every portfolio — while the summary leaves out
+  // the ones flagged out of totals; the flag is what tells the two apart.
+  const { data: portfolios = [] } = usePortfolios()
   // The coverage list stops at 50 unpriced holdings while counting them all, so
   // this page's asset is usually outside it. Asked per asset, the same evidence
   // is not capped.
@@ -77,6 +82,7 @@ export function HoldingsSection({ asset }: { asset: Asset }) {
   const update = useUpdateHolding()
 
   const accountById = new Map(accounts.map((a) => [a.id, a]))
+  const portfolioById = new Map(portfolios.map((p) => [p.id, p]))
   const unitPrice = price ? holdingToDecimal(price.last, price.decimals) : undefined
 
   // A positive signal only: the heatmap behind this list caps nothing, unlike
@@ -85,6 +91,16 @@ export function HoldingsSection({ asset }: { asset: Asset }) {
     summary?.holdings.find((h) => h.assetId === asset.id)?.unpriced === false
 
   const pricing = pricingLookup(asset.id, pricingStatuses, pricingResolved)
+
+  const statusOf = (h: (typeof holdings)[number]) =>
+    holdingStatus(
+      h,
+      asset,
+      summary?.coverage,
+      assetIsPriced,
+      pricing,
+      holdingPortfolio(h, accountById, portfolioById)
+    )
 
   // Scale is a property of a contract, not of an asset: bridged USDT is 6
   // decimals on Ethereum and 18 on BSC, and an exchange reports its own. Only on
@@ -98,7 +114,7 @@ export function HoldingsSection({ asset }: { asset: Asset }) {
   const explanations = [
     ...new Set(
       holdings.map((h) =>
-        statusExplanation(holdingStatus(h, asset, summary?.coverage, assetIsPriced, pricing))
+        statusExplanation(statusOf(h))
       )
     ),
   ]
@@ -131,7 +147,7 @@ export function HoldingsSection({ asset }: { asset: Asset }) {
               {holdings.map((h) => {
                 const account = accountById.get(h.accountId)
                 const qty = holdingToDecimal(h.amount, h.decimals)
-                const status = holdingStatus(h, asset, summary?.coverage, assetIsPriced, pricing)
+                const status = statusOf(h)
                 const counted = status.kind === 'counted'
                 return (
                   <TableRow key={h.id} className={h.excluded ? 'opacity-40' : undefined}>

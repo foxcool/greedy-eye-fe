@@ -1,16 +1,18 @@
 import type {
+  Account,
   Asset,
   AssetPricingStatus,
   Holding,
   IdentityVerdict,
+  Portfolio,
   ValuationCoverage,
 } from '@/lib/api/backend-types'
 
 /**
  * Why a position is, or is not, part of the total.
  *
- * There are three different reasons a holding can be missing from a sum, and
- * they are statements about three different things:
+ * There are four different reasons a holding can be missing from a sum, and
+ * they are statements about four different things:
  *
  * - `unpriced` is about the DATA — no quote exists, or the quote found has no
  *   market behind it. `never-asked` and `priced-unusable` are the same statement
@@ -19,6 +21,9 @@ import type {
  * - `excluded-verdict` is about the ASSET'S IDENTITY — it is not what it claims
  *   to be, and sync quarantines it
  * - `excluded-manual` is the USER'S accounting decision
+ * - `portfolio-not-in-totals` is about WHERE the position sits — its portfolio
+ *   is flagged out of every cross-portfolio figure (a paper model), so the
+ *   position is left out whatever its price
  *
  * Collapsing them into "not counted" is the failure this module exists to
  * prevent. It lives beside links.ts for the same reason that one does: the rule
@@ -30,6 +35,7 @@ export type ValuationStatus =
   | { kind: 'counted' }
   | { kind: 'excluded-verdict'; verdict: IdentityVerdict }
   | { kind: 'excluded-manual' }
+  | { kind: 'portfolio-not-in-totals'; portfolioId: string; portfolioName: string }
   | { kind: 'unpriced'; reason: UnpricedReason; askedSince?: string; sourcesAsked?: number }
   // A quote for this asset exists and the valuation still could not use it. The
   // backend DOES record which cause applied — it is reachable through
@@ -84,6 +90,20 @@ export function pricingLookup(
   return status ? { state: 'known', status } : { state: 'never-asked' }
 }
 
+/**
+ * The portfolio a holding belongs to: its own, or — when that is empty — its
+ * account's. The backend resolves membership the same way (COALESCE of the two),
+ * so any other reading puts a position in a portfolio the total does not.
+ */
+export function holdingPortfolio(
+  holding: Holding,
+  accountById: Map<string, Pick<Account, 'portfolioId'>>,
+  portfolioById: Map<string, Portfolio>
+): Portfolio | undefined {
+  const id = holding.portfolioId || accountById.get(holding.accountId)?.portfolioId
+  return id ? portfolioById.get(id) : undefined
+}
+
 /** Verdicts that make sync quarantine every holding of the asset. */
 const QUARANTINE_VERDICTS: IdentityVerdict[] = ['scam', 'impersonation', 'suspect']
 
@@ -118,13 +138,19 @@ function parseReason(raw: string | undefined): UnpricedReason {
  * counting every unpriced holding, so on a synced wallet a position is usually
  * outside the sample. GetPricingStatus answers the same question per asset, and
  * without it the honest thing left to say is that the reason was not disclosed.
+ *
+ * `portfolio` is the holding's own portfolio (see holdingPortfolio). Both
+ * `coverage` and `assetIsPriced` come from the cross-portfolio summary, which
+ * never looks inside a portfolio flagged excludedFromTotals — so for a position
+ * in one they describe OTHER positions of the asset, or nothing at all.
  */
 export function holdingStatus(
   holding: Holding,
   asset: Asset | undefined,
   coverage: ValuationCoverage | undefined,
   assetIsPriced: boolean,
-  pricing: PricingLookup = { state: 'pending' }
+  pricing: PricingLookup = { state: 'pending' },
+  portfolio?: Portfolio
 ): ValuationStatus {
   // Exclusion is decided BEFORE any question about price, because the backend
   // decides it in that order too: CalculatePortfolioValue counts an excluded
@@ -137,6 +163,18 @@ export function holdingStatus(
       return { kind: 'excluded-verdict', verdict }
     }
     return { kind: 'excluded-manual' }
+  }
+
+  // Decided before price for the same reason: the summary skips the whole
+  // portfolio, so nothing it says about price applies to this position. Read
+  // after the holding's own flag because that flag is the more specific fact
+  // and the one the row's Include/Exclude button changes.
+  if (portfolio?.excludedFromTotals) {
+    return {
+      kind: 'portfolio-not-in-totals',
+      portfolioId: portfolio.id,
+      portfolioName: portfolio.name,
+    }
   }
 
   // Exact position first, then any position in the same asset. The fallback is
@@ -211,6 +249,8 @@ export function statusLabel(status: ValuationStatus): string {
       return 'Quarantined'
     case 'excluded-manual':
       return 'Excluded by you'
+    case 'portfolio-not-in-totals':
+      return `Portfolio “${status.portfolioName}” not in totals`
     case 'unpriced':
     case 'priced-unusable':
     case 'never-asked':
@@ -300,6 +340,8 @@ export function statusExplanation(status: ValuationStatus): string {
       return `Out of the total. This asset is marked ${status.verdict} — sync quarantines holdings of an asset that is not what it claims to be.`
     case 'excluded-manual':
       return 'Out of the total. This position is excluded by hand; nothing about the asset or its price caused it.'
+    case 'portfolio-not-in-totals':
+      return `Out of the total. This position sits in “${status.portfolioName}”, a portfolio kept out of totals; nothing about the asset or its price caused it.`
     case 'unpriced':
       switch (status.reason) {
         case 'NO_QUOTE':

@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Heatmap, type LeafClickHandler } from './heatmap'
+import { BreadthStrip } from './breadth-strip'
 import type { HeatmapGroupBy, HeatmapNode, HeatmapWindow } from '@/lib/api/backend-types'
 import type { HeatmapOptions, HeatmapResult } from '@/hooks/use-heatmap'
 import { DEMO_MODE } from '@/lib/config/data-source'
@@ -181,6 +182,8 @@ export function HeatmapCard({
           <Heatmap nodes={nodes} onLeafClick={onLeafClick} />
         </div>
       )}
+      {/* Absent in demo mode and from older backends: no strip rather than zeros. */}
+      {!isLoading && !error && data?.breadth && <BreadthStrip breadth={data.breadth} />}
     </div>
   )
 }

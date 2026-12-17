@@ -39,7 +39,7 @@ function tileText(change: number): string {
   return Math.abs(change) > 4 ? '#FFFFFF' : 'var(--foreground)'
 }
 
-function formatChange(change: number): string {
+export function formatChange(change: number): string {
   return `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`
 }
 

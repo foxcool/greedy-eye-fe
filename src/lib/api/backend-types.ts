@@ -424,6 +424,42 @@ export interface GetHeatmapResponse {
   calculatedAt?: string
   // An unpriced holding draws no node, so this is the only place it shows up.
   coverage?: ValuationCoverage
+  // Absent from responses that predate it (and from the demo data).
+  breadth?: HeatmapBreadth
+}
+
+// Summary of the move behind a holding-backed heatmap, built from the same
+// holdings, prices and window as the nodes. Counts are per holding and the
+// denominator is the PRICED set: an unpriced holding has no move, so it is
+// reported beside the ratio ("5 of 6 priced, 3 unpriced"), not under it.
+// A holding priced from a stale quote is counted with its last quote's change
+// and flagged, not dropped. Proto3 JSON omits zero counts, so any may be absent.
+export interface HeatmapBreadth {
+  // Priced holdings whose change over the window is above zero.
+  upCount?: number
+  // Holdings that drew a tile; equals coverage.pricedCount.
+  pricedCount?: number
+  // Holdings with no usable price; equals coverage.unpricedCount.
+  unpricedCount?: number
+  // Priced holdings with no price at or after the window start: inside
+  // pricedCount, never in upCount, the weighted change or best/worst.
+  noHistoryCount?: number
+  // Holdings valued from a stale quote.
+  staleCount?: number
+  // Value-weighted change % over the window. Unset when no priced holding has
+  // history; a present 0 is a real flat move.
+  weightedChangePct?: number
+  // Leaves with the highest and lowest change; unset under the same condition.
+  best?: HeatmapBreadthLeaf
+  worst?: HeatmapBreadthLeaf
+}
+
+export interface HeatmapBreadthLeaf {
+  nodeId?: string // HeatmapNode.id of the leaf
+  assetId?: string
+  label?: string
+  changePct?: number
+  stale?: boolean // priced from a stale quote
 }
 
 // Converts int64 holding amount string to decimal number.

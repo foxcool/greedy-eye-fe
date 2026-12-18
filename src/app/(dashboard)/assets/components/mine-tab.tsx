@@ -51,16 +51,41 @@ function Where({ row }: { row: HeldAsset }) {
   )
 }
 
+/**
+ * Why the positions left out are left out, in one clause. Excluded and
+ * "in a portfolio kept out of totals" are different facts — the second says
+ * nothing about the asset or the position — so they are named apart.
+ */
+function outReason(row: HeldAsset): string {
+  const flagged = `in a portfolio kept out of totals (${row.outOfTotalsPortfolios.join(', ')})`
+  if (row.outOfTotalsPositions === 0) return 'excluded'
+  if (row.excludedPositions === 0) return flagged
+  return `${row.excludedPositions} excluded, ${row.outOfTotalsPositions} ${flagged}`
+}
+
 function StateTag({ row }: { row: HeldAsset }) {
   if (row.state === 'counted' && !row.unpriced) return null
+  // Only by portfolio: nothing is wrong with the asset or the position.
+  const byPortfolio = row.excludedPositions === 0
+  const out = row.excludedPositions + row.outOfTotalsPositions
   const [label, cls, title] =
     row.state === 'excluded'
-      ? ['excluded', 'text-destructive', 'Not in the total: every position of this asset is excluded.']
+      ? [
+          byPortfolio ? 'not in totals' : 'excluded',
+          byPortfolio ? 'text-muted-foreground' : 'text-destructive',
+          row.outOfTotalsPositions === 0
+            ? 'Not in the total: every position of this asset is excluded.'
+            : byPortfolio
+              ? `Not in the total: every position of this asset is ${outReason(row)}.`
+              : `Not in the total: ${outReason(row)}.`,
+        ]
       : row.state === 'partial'
         ? [
-            'partly excluded',
-            'text-destructive',
-            `${row.excludedPositions} of ${row.positions} positions are excluded; the value covers the rest.`,
+            byPortfolio ? 'partly not in totals' : 'partly excluded',
+            byPortfolio ? 'text-muted-foreground' : 'text-destructive',
+            row.outOfTotalsPositions === 0
+              ? `${row.excludedPositions} of ${row.positions} positions are excluded; the value covers the rest.`
+              : `${out} of ${row.positions} positions are out of the total (${outReason(row)}); the value covers the rest.`,
           ]
         : [
             'unpriced',
@@ -131,7 +156,7 @@ export function MineTab({ rows, isValuing }: { rows: HeldAsset[]; isValuing: boo
           options={[
             { value: 'counted', label: 'In total', count: counts.counted },
             { value: 'unpriced', label: 'Unpriced', count: counts.unpriced },
-            { value: 'excluded', label: 'Excluded', count: counts.excluded },
+            { value: 'excluded', label: 'Not in total', count: counts.excluded },
             { value: 'all', label: 'All', count: counts.all },
           ]}
         />

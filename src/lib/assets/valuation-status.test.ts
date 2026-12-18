@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { Holding, ValuationCoverage } from '@/lib/api/backend-types'
-import { holdingStatus, pricingEvidence, statusExplanation } from './valuation-status'
+import type { Holding, Portfolio, ValuationCoverage } from '@/lib/api/backend-types'
+import {
+  holdingPortfolio,
+  holdingStatus,
+  pricingEvidence,
+  statusExplanation,
+  statusLabel,
+} from './valuation-status'
 
 const holding: Holding = {
   id: 'h-1',
@@ -68,5 +74,69 @@ describe('per-asset reason fallback', () => {
       expect(text).toContain('too thin to sell this position')
       expect(text).not.toContain('did not disclose it')
     }
+  })
+})
+
+// The asset page lists every holding raw, but reads price and coverage from the
+// cross-portfolio summary, which skips portfolios flagged out of totals. A
+// position in one must say so, instead of borrowing the verdict the summary
+// reached about the asset's OTHER positions, or the silence it has about none.
+describe('portfolio kept out of totals', () => {
+  const stamp = { userId: 'u-1', createdAt: holding.createdAt, updatedAt: holding.updatedAt }
+  const real: Portfolio = { ...stamp, id: 'p-real', name: 'Main' }
+  const paper: Portfolio = { ...stamp, id: 'p-paper', name: 'Paper model', excludedFromTotals: true }
+  const portfolioById = new Map([real, paper].map((p) => [p.id, p]))
+  const accountById = new Map([
+    ['acc-real', { portfolioId: 'p-real' }],
+    ['acc-paper', { portfolioId: 'p-paper' }],
+  ])
+  const inPaper: Holding = { ...holding, id: 'h-paper', accountId: 'acc-real', portfolioId: 'p-paper' }
+
+  it('is out of totals even though the asset is priced in a real portfolio', () => {
+    // The summary saw the asset priced through the real-portfolio position.
+    const status = holdingStatus(
+      inPaper,
+      undefined,
+      { unpriced: [] },
+      true,
+      undefined,
+      holdingPortfolio(inPaper, accountById, portfolioById)
+    )
+    expect(status).toEqual({
+      kind: 'portfolio-not-in-totals',
+      portfolioId: 'p-paper',
+      portfolioName: 'Paper model',
+    })
+    expect(statusLabel(status)).toContain('Paper model')
+    expect(statusExplanation(status)).toContain('Paper model')
+
+    // Its twin in the real portfolio is still counted.
+    const twin: Holding = { ...holding, id: 'h-real', accountId: 'acc-real' }
+    expect(
+      holdingStatus(twin, undefined, { unpriced: [] }, true, undefined, holdingPortfolio(twin, accountById, portfolioById))
+    ).toEqual({ kind: 'counted' })
+  })
+
+  it('is out of totals, not unpriced, when held only in the flagged portfolio', () => {
+    // Inherited from the account: the holding carries no portfolio of its own.
+    const viaAccount: Holding = { ...holding, accountId: 'acc-paper' }
+    // The summary never saw the asset: not priced, the sample is truncated.
+    const coverage: ValuationCoverage = { unpriced: [], unpricedTruncated: true, unpricedCount: 80 }
+    const status = holdingStatus(
+      viaAccount,
+      undefined,
+      coverage,
+      false,
+      { state: 'never-asked' },
+      holdingPortfolio(viaAccount, accountById, portfolioById)
+    )
+    expect(status).toMatchObject({ kind: 'portfolio-not-in-totals', portfolioName: 'Paper model' })
+  })
+
+  it('leaves a holding excluded by hand as excluded by hand', () => {
+    const both: Holding = { ...inPaper, excluded: true }
+    expect(holdingStatus(both, undefined, undefined, false, undefined, paper)).toEqual({
+      kind: 'excluded-manual',
+    })
   })
 })

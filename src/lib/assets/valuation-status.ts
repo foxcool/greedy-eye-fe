@@ -47,6 +47,13 @@ export type ValuationStatus =
   // statement about the market.
   | { kind: 'never-asked' }
   | { kind: 'undisclosed'; disclosed: number; total: number }
+  // The portfolio membership inputs (accounts and portfolios) have not answered
+  // yet. Saying "counted" before they do would assert that a position in a
+  // portfolio kept out of totals is in the total.
+  | { kind: 'pending' }
+  // Membership could not be resolved because one of its queries failed. The
+  // status is not knowable, which is different from knowing it is counted.
+  | { kind: 'not-determined' }
   | { kind: 'unknown' }
 
 export type UnpricedReason =
@@ -256,6 +263,10 @@ export function statusLabel(status: ValuationStatus): string {
     case 'never-asked':
     case 'undisclosed':
       return 'Not valued'
+    case 'pending':
+      return 'Pending'
+    case 'not-determined':
+      return 'Not determined'
     case 'unknown':
       return 'Unknown'
   }
@@ -367,6 +378,10 @@ export function statusExplanation(status: ValuationStatus): string {
       return 'Not valued: no price source has ever been asked about this asset. That is a gap in coverage — nothing here is a statement about the market.'
     case 'undisclosed':
       return `Not valued. The coverage report listed ${status.disclosed} of ${status.total} unvalued positions and this one is not in that sample; its reason is still loading.`
+    case 'pending':
+      return 'Checking — portfolios and accounts have not loaded yet, so this position cannot yet be called in the total or left out of it.'
+    case 'not-determined':
+      return 'The status could not be determined: the portfolios or accounts did not load, so this page cannot tell whether the position is in the total.'
     case 'unknown':
       return 'Cannot say — the valuation report did not load.'
   }

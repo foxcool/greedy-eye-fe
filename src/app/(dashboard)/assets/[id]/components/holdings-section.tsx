@@ -23,6 +23,7 @@ import {
   pricingLookup,
   statusExplanation,
   statusLabel,
+  type ValuationStatus,
 } from '@/lib/assets/valuation-status'
 import { formatCurrency, formatQuantity } from '@/lib/mocks'
 import { EmptyPanel, Section } from './section'
@@ -69,12 +70,19 @@ function BoundVia({
 
 export function HoldingsSection({ asset }: { asset: Asset }) {
   const { data: holdings = [], isLoading } = useHoldingsQuery({ assetId: asset.id })
-  const { data: accounts = [] } = useAccounts()
+  const accountsQuery = useAccounts()
   const { data: price } = useLatestPrice(asset.id)
   const { data: summary } = usePortfolio()
   // The holdings listed here are raw — every portfolio — while the summary leaves out
   // the ones flagged out of totals; the flag is what tells the two apart.
-  const { data: portfolios = [] } = usePortfolios()
+  const portfoliosQuery = usePortfolios()
+  const accounts = accountsQuery.data ?? []
+  const portfolios = portfoliosQuery.data ?? []
+  // holdingPortfolio falls back to the account's portfolio, so both lists are
+  // inputs to the status. An empty list while one is loading or failed would
+  // read as "no flagged portfolio found" and assert "In total" without evidence.
+  const membershipFailed = accountsQuery.isError || portfoliosQuery.isError
+  const membershipResolved = accountsQuery.isSuccess && portfoliosQuery.isSuccess
   // The coverage list stops at 50 unpriced holdings while counting them all, so
   // this page's asset is usually outside it. Asked per asset, the same evidence
   // is not capped.
@@ -92,8 +100,10 @@ export function HoldingsSection({ asset }: { asset: Asset }) {
 
   const pricing = pricingLookup(asset.id, pricingStatuses, pricingResolved)
 
-  const statusOf = (h: (typeof holdings)[number]) =>
-    holdingStatus(
+  const statusOf = (h: (typeof holdings)[number]): ValuationStatus => {
+    if (membershipFailed) return { kind: 'not-determined' }
+    if (!membershipResolved) return { kind: 'pending' }
+    return holdingStatus(
       h,
       asset,
       summary?.coverage,
@@ -101,6 +111,7 @@ export function HoldingsSection({ asset }: { asset: Asset }) {
       pricing,
       holdingPortfolio(h, accountById, portfolioById)
     )
+  }
 
   // Scale is a property of a contract, not of an asset: bridged USDT is 6
   // decimals on Ethereum and 18 on BSC, and an exchange reports its own. Only on
@@ -150,7 +161,7 @@ export function HoldingsSection({ asset }: { asset: Asset }) {
                 const status = statusOf(h)
                 const counted = status.kind === 'counted'
                 return (
-                  <TableRow key={h.id} className={h.excluded ? 'opacity-40' : undefined}>
+                  <TableRow key={h.id} className={status.kind !== 'counted' ? 'opacity-40' : undefined}>
                     <TableCell>
                       <div className="flex flex-col">
                         <span className="font-medium">

@@ -32,3 +32,14 @@ describe('MineTab state tag', () => {
     expect(screen.queryByText('excluded')).not.toBeInTheDocument()
   })
 })
+
+// The filter counts every row whose state is not "counted", including positions
+// kept out only by their portfolio. Its label must not name just one reason.
+describe('MineTab filters', () => {
+  it('labels the out-of-total filter as Not in total rather than Excluded', () => {
+    render(<MineTab rows={[row]} isValuing={false} />)
+
+    expect(screen.getByRole('radio', { name: /^Not in total/ })).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /^Excluded/ })).not.toBeInTheDocument()
+  })
+})

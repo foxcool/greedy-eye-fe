@@ -156,7 +156,7 @@ export function MineTab({ rows, isValuing }: { rows: HeldAsset[]; isValuing: boo
           options={[
             { value: 'counted', label: 'In total', count: counts.counted },
             { value: 'unpriced', label: 'Unpriced', count: counts.unpriced },
-            { value: 'excluded', label: 'Excluded', count: counts.excluded },
+            { value: 'excluded', label: 'Not in total', count: counts.excluded },
             { value: 'all', label: 'All', count: counts.all },
           ]}
         />

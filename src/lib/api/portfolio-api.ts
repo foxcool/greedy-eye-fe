@@ -84,12 +84,18 @@ export interface ListHoldingsOptions {
   omitExcludedFromTotals?: boolean
 }
 
+const HOLDINGS_PAGE_SIZE = 500
+// Stops a token that never ends, not a large list.
+const HOLDINGS_MAX_PAGES = 50
+
 // Backend pages default to 20 rows — follow nextPageToken to fetch everything.
+// Past the page limit it throws: callers add these rows up, and a sum over a cut
+// list is too low without looking wrong.
 export async function listHoldings(opts: ListHoldingsOptions = {}): Promise<Holding[]> {
   const all: Holding[] = []
   let pageToken: string | undefined
-  for (let page = 0; page < 50; page++) {
-    const body: Record<string, unknown> = { pageSize: 500 }
+  for (let page = 0; page < HOLDINGS_MAX_PAGES; page++) {
+    const body: Record<string, unknown> = { pageSize: HOLDINGS_PAGE_SIZE }
     if (opts.portfolioId) body['portfolioId'] = opts.portfolioId
     if (opts.accountId) body['accountId'] = opts.accountId
     if (opts.assetId) body['assetId'] = opts.assetId
@@ -102,10 +108,10 @@ export async function listHoldings(opts: ListHoldingsOptions = {}): Promise<Hold
       body
     )
     all.push(...(res.holdings ?? []))
-    if (!res.nextPageToken) break
+    if (!res.nextPageToken) return all
     pageToken = res.nextPageToken
   }
-  return all
+  throw new Error(`more than ${HOLDINGS_MAX_PAGES * HOLDINGS_PAGE_SIZE} holdings: the list would be incomplete`)
 }
 
 export async function createHolding(data: {

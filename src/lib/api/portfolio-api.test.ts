@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getAccountHealth, setAccountDisabled, updateAccount, updatePortfolio } from './portfolio-api'
+import { getAccountHealth, listHoldings, setAccountDisabled, updateAccount, updatePortfolio } from './portfolio-api'
 
 // The backend writes exactly the fields the update mask names, and rejects a
 // mask-less update. Before the mask was derived from the payload, an update
@@ -46,6 +46,23 @@ describe('standing an account down', () => {
     // false is a real value here, not an absent field: enabling must name it.
     await setAccountDisabled('a1', false)
     expect(lastRequest().body).toEqual({ account: { id: 'a1', disabled: false }, updateMask: 'disabled' })
+  })
+})
+
+describe('listing holdings', () => {
+  const page = (holdings: unknown[], nextPageToken?: string) =>
+    new Response(JSON.stringify({ holdings, nextPageToken }), { status: 200 })
+
+  it('returns every page', async () => {
+    vi.mocked(fetch)
+      .mockImplementationOnce(async () => page([{ id: 'h1' }], 'more'))
+      .mockImplementationOnce(async () => page([{ id: 'h2' }]))
+    expect(await listHoldings()).toEqual([{ id: 'h1' }, { id: 'h2' }])
+  })
+
+  it('fails rather than return a cut list', async () => {
+    vi.mocked(fetch).mockImplementation(async () => page([{ id: 'h' }], 'more'))
+    await expect(listHoldings()).rejects.toThrow(/more than 25000 holdings/)
   })
 })
 

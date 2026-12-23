@@ -22,8 +22,8 @@ import { contractRef } from '@/lib/assets/links'
 
 type Filter = 'awaiting' | 'decided'
 
-// Suspect first: it is the weakest judgement and the likeliest false positive,
-// so it is where a review most often puts real money back into the total.
+// Suspect first: it is the weakest judgement, and the one still counted in the
+// total, so it is where a review most often takes a fake out of it.
 const VERDICT_ORDER: Partial<Record<IdentityVerdict, number>> = {
   suspect: 0,
   impersonation: 1,
@@ -59,7 +59,7 @@ function Signals({ signals }: { signals?: Record<string, number> }) {
 }
 
 /**
- * Flagged assets the reader actually holds — the part of the quarantine that
+ * Flagged assets the reader actually holds — the part of the scorer's work that
  * touches their total. The catalogue flags thousands of airdropped tokens nobody
  * here owns; listing those first is what made the old page unusable.
  */
@@ -77,8 +77,9 @@ export function ReviewTab({ rows }: { rows: HeldAsset[] }) {
     <div className="space-y-3">
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <p className="text-sm text-muted-foreground max-w-2xl">
-          Flagged by scam scoring and kept out of your totals until reviewed. A decision here is
-          terminal — the scorer will not overwrite it.
+          Flagged by scam scoring. Scam and impersonation are kept out of your totals; a suspect
+          asset still counts until someone decides. A decision here is terminal — the scorer will
+          not overwrite it.
           {!isAdmin && ' Verdicts are set by an admin.'}
         </p>
         <FilterPills

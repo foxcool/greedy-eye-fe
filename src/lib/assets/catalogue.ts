@@ -14,9 +14,13 @@ export function assetTypeLabel(type: AssetType | string): string {
 }
 
 /**
- * The verdicts that keep a holding out of the total. "unknown" and "legit" count;
- * these three do not, until a person says otherwise.
+ * The verdicts that keep a holding out of every total and off the map, as the
+ * backend's scam filter defines them. Not `suspect`: that one asks for a review,
+ * and its holdings count meanwhile.
  */
+export const QUARANTINE_VERDICTS: ReadonlySet<IdentityVerdict> = new Set(['scam', 'impersonation'])
+
+/** The verdicts worth a person's look: the quarantining ones and `suspect`. */
 export const FLAGGED_VERDICTS: ReadonlySet<IdentityVerdict> = new Set([
   'suspect',
   'impersonation',

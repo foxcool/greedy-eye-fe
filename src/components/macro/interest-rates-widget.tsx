@@ -2,6 +2,7 @@
 
 import { useMacroRates } from '@/hooks/use-macro-rates'
 import type { MacroSeries } from '@/lib/api/backend-types'
+import { Badge } from '@/components/yields/badge'
 import { WidgetCard } from './widget-card'
 
 // What each series is called on screen. A series the backend adds before this
@@ -53,6 +54,12 @@ function RateRow({ s }: { s: MacroSeries }) {
             ? `${label.publisher}, as of ${s.observationDate}`
             : `${label.publisher}: ${s.unavailableReason ?? 'unavailable'}`}
         </p>
+        {s.available && s.refreshFailed && (
+          <p className="text-xs text-muted-foreground">
+            <Badge title={`${label.publisher} did not answer the latest request.`}>last known</Badge>
+            {s.readAt && ` read ${s.readAt.slice(0, 10)}`}
+          </p>
+        )}
       </div>
       <p className="text-sm font-semibold tabular-nums text-foreground">{s.available ? `${s.value}%` : '—'}</p>
     </li>

@@ -18,6 +18,7 @@ import {
   type AddRiskFlagInput,
 } from '@/lib/api/assets-api'
 import type { Asset, IdentityVerdict } from '@/lib/api/backend-types'
+import { invalidatePositionReads } from './invalidate-positions'
 
 // useAssetsByIds reads the named assets only. The key is the sorted id list, so
 // the same set asked in a different order is one cache entry. Adding one id is
@@ -150,16 +151,18 @@ export function usePlanMerge(source: Asset, target: Asset | undefined) {
 }
 
 // useMergeAssets commits a merge. Source is gone afterwards and holdings,
-// prices and rules have moved, so every asset view and the holdings are stale.
+// prices and rules have moved, so every asset view and every read of positions,
+// prices and rules is stale.
 export function useMergeAssets() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ source, target }: { source: Asset; target: Asset }) =>
       mergeAssets({ source, target, dryRun: false }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['assets'] })
-      qc.invalidateQueries({ queryKey: ['asset'] })
-      qc.invalidateQueries({ queryKey: ['holdings'] })
+      for (const key of ['assets', 'asset', 'price', 'prices', 'price-history', 'pricing-status', 'rules']) {
+        qc.invalidateQueries({ queryKey: [key] })
+      }
+      invalidatePositionReads(qc)
     },
   })
 }

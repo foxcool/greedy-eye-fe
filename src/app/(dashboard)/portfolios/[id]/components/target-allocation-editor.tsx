@@ -77,6 +77,7 @@ export function TargetAllocationEditor({ portfolioId }: { portfolioId: string })
   // Local editable state: assetId → percentage string. Initialized once from the
   // saved targets plus the portfolio's *significant* holdings (dust excluded).
   const [draft, setDraft] = useState<Record<string, string> | null>(null)
+  const [confirmClear, setConfirmClear] = useState(false)
   const initial = useMemo(() => {
     const out: Record<string, string> = {}
     for (const h of holdings ?? []) {
@@ -133,7 +134,13 @@ export function TargetAllocationEditor({ portfolioId }: { portfolioId: string })
   }
 
   function handleClear() {
-    if (rule?.id) remove.mutate(rule.id, { onSuccess: () => setDraft(null) })
+    if (!rule?.id) return
+    remove.mutate(rule.id, {
+      onSuccess: () => {
+        setDraft(null)
+        setConfirmClear(false)
+      },
+    })
   }
 
   // Stable display order: by current portfolio share (desc), then symbol. Uses
@@ -198,7 +205,7 @@ export function TargetAllocationEditor({ portfolioId }: { portfolioId: string })
         </span>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" onClick={handleSave} disabled={!canSave}>
           {save.isPending ? 'Saving…' : 'Save targets'}
         </Button>
@@ -208,17 +215,26 @@ export function TargetAllocationEditor({ portfolioId }: { portfolioId: string })
         <Button size="sm" variant="outline" onClick={resetToZero}>
           Reset to zero
         </Button>
-        {rule?.id && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-destructive"
-            onClick={handleClear}
-            disabled={remove.isPending}
-          >
-            {remove.isPending ? 'Clearing…' : 'Clear targets'}
-          </Button>
-        )}
+        {rule?.id &&
+          (confirmClear ? (
+            <>
+              <Button size="sm" variant="destructive" onClick={handleClear} disabled={remove.isPending}>
+                {remove.isPending ? 'Clearing…' : 'Confirm clear'}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setConfirmClear(false)}>
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-destructive"
+              onClick={() => setConfirmClear(true)}
+            >
+              Clear targets
+            </Button>
+          ))}
       </div>
     </div>
   )

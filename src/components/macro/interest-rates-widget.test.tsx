@@ -32,6 +32,22 @@ describe('InterestRatesCard', () => {
     expect(screen.queryByText(/%$/)).toBeNull()
   })
 
+  it('marks a rate whose publisher did not answer the latest read, and only that one', () => {
+    const rate = { available: true, observationDate: '2026-11-19', readAt: '2026-11-20T08:00:00Z' }
+    render(
+      <InterestRatesCard
+        series={[
+          { ...rate, series: 'fed_funds', value: '3.88', refreshFailed: true },
+          { ...rate, series: 'cbr_key_rate', value: '14' },
+        ]}
+      />
+    )
+    const [fed, cbr] = screen.getAllByRole('listitem')
+    expect(fed).toHaveTextContent('3.88%')
+    expect(fed).toHaveTextContent('last known read 2026-11-20')
+    expect(cbr).not.toHaveTextContent('last known')
+  })
+
   it('shows a series it has no label for under its id', () => {
     render(<InterestRatesCard series={[{ series: 'ecb_deposit', available: true, value: '2', observationDate: '2026-11-01', source: 'ecb' }]} />)
     expect(screen.getByText('ecb_deposit')).toBeInTheDocument()

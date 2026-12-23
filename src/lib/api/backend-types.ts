@@ -601,11 +601,19 @@ export interface GetRunwayResponse {
   notes?: string[]
 }
 
-// Converts int64 holding amount string to decimal number.
+// A raw amount may itself carry a fraction ("15.5" at 1 decimal is 1.55), which
+// BigInt refuses. The same amount as a whole number at a wider scale.
+function wholeRaw(raw: string, decimals: number): { raw: string; scale: number } {
+  const [whole, fraction = ''] = raw.split('.')
+  return { raw: whole + fraction, scale: decimals + fraction.length }
+}
+
+// Converts a raw holding amount string to a decimal number, for display.
 // e.g. holdingToDecimal("1140000", 8) → 0.0114
 export function holdingToDecimal(amount: string | undefined | null, decimals: number): number {
   if (!amount) return 0
-  return Number(BigInt(amount)) / Math.pow(10, decimals)
+  const { raw, scale } = wholeRaw(amount, decimals)
+  return Number(BigInt(raw)) / Math.pow(10, scale)
 }
 
 // Converts decimal number to int64 holding amount string.
@@ -624,23 +632,23 @@ export function decimalToHolding(value: number, decimals: number): string {
 // at 18 decimals is "1234.567890123456789012", with no float in between and
 // trailing zeros of the fraction dropped. For a field a person edits — what
 // it shows is what an unedited save sends back.
-export function rawToDecimalString(raw: string | undefined | null, decimals: number): string {
-  if (!raw) return '0'
+export function rawToDecimalString(amount: string | undefined | null, decimals: number): string {
+  if (!amount) return '0'
+  const { raw, scale } = wholeRaw(amount, decimals)
   const negative = raw.startsWith('-')
-  const digits = (negative ? raw.slice(1) : raw).padStart(decimals + 1, '0')
-  const whole = digits.slice(0, digits.length - decimals).replace(/^0+(?=\d)/, '')
-  const fraction = decimals > 0 ? digits.slice(digits.length - decimals).replace(/0+$/, '') : ''
+  const digits = (negative ? raw.slice(1) : raw).padStart(scale + 1, '0')
+  const whole = digits.slice(0, digits.length - scale).replace(/^0+(?=\d)/, '')
+  const fraction = scale > 0 ? digits.slice(digits.length - scale).replace(/0+$/, '') : ''
   return (negative ? '-' : '') + whole + (fraction ? '.' + fraction : '')
 }
 
 // sumQuantities adds holdings up in asset units, exactly. Rows of one group carry
 // different scales (a bridged copy may have 18 decimals where the original has
-// 8), so each raw amount is brought to the widest scale before adding. A raw
-// amount may itself carry a fraction; it only widens that holding's scale.
+// 8), so each raw amount is brought to the widest scale before adding.
 export function sumQuantities(holdings: Pick<Holding, 'amount' | 'decimals'>[]): string {
   const parts = holdings.map(({ amount, decimals }) => {
-    const [whole, fraction = ''] = (amount || '0').split('.')
-    return { raw: BigInt(whole + fraction), scale: (decimals ?? 0) + fraction.length }
+    const { raw, scale } = wholeRaw(amount || '0', decimals ?? 0)
+    return { raw: BigInt(raw), scale }
   })
   const scale = Math.max(0, ...parts.map((p) => p.scale))
   const total = parts.reduce(
@@ -679,6 +687,8 @@ export interface MacroSeries {
   observationDate?: string
   readAt?: string
   source?: string
+  // The latest re-read failed: value is the last one read, at readAt.
+  refreshFailed?: boolean
 }
 
 // --- Yields (GetYieldRates, GetYieldAlerts) ---

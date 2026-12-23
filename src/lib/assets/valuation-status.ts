@@ -7,6 +7,7 @@ import type {
   Portfolio,
   ValuationCoverage,
 } from '@/lib/api/backend-types'
+import { QUARANTINE_VERDICTS } from './catalogue'
 
 /**
  * Why a position is, or is not, part of the total.
@@ -111,9 +112,6 @@ export function holdingPortfolio(
   return id ? portfolioById.get(id) : undefined
 }
 
-/** Verdicts that make sync quarantine every holding of the asset. */
-const QUARANTINE_VERDICTS: IdentityVerdict[] = ['scam', 'impersonation', 'suspect']
-
 function parseReason(raw: string | undefined): UnpricedReason {
   switch (raw) {
     case 'UNPRICED_REASON_NO_QUOTE':
@@ -166,7 +164,7 @@ export function holdingStatus(
   // proves nothing about whether a quote exists.
   if (holding.excluded) {
     const verdict = asset?.identityVerdict
-    if (verdict && QUARANTINE_VERDICTS.includes(verdict)) {
+    if (verdict && QUARANTINE_VERDICTS.has(verdict)) {
       return { kind: 'excluded-verdict', verdict }
     }
     return { kind: 'excluded-manual' }

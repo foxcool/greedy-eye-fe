@@ -43,4 +43,12 @@ describe('raw amount <-> decimal text', () => {
   it('keeps holdingToDecimal as a display approximation only', () => {
     expect(holdingToDecimal('150000000', 8)).toBe(1.5)
   })
+
+  it('reads a raw amount that itself carries a fraction', () => {
+    expect(holdingToDecimal('15.5', 1)).toBe(1.55)
+    expect(holdingToDecimal('-15.5', 0)).toBe(-15.5)
+    // The edit form shows this one.
+    expect(rawToDecimalString('15.5', 1)).toBe('1.55')
+    expect(rawToDecimalString('-0.5', 0)).toBe('-0.5')
+  })
 })

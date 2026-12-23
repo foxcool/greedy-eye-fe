@@ -25,7 +25,8 @@
   and US Treasuries pay (GetYieldRates) and open pool events (GetYieldAlerts). An
   observation, not advice: never ordered by rate, one section per currency, and
   what is not known is said in words. The rules live in `lib/yields/view.ts`
-- Settings (`/settings`): psina PAT management (for MCP/external apps) + Accounts
+- Settings (`/settings`): monthly burn set by hand (setting `burn.v1`, replaces the
+  observed figure the runway divides by) + psina PAT management (for MCP/external apps) + Accounts
   (Accounts moved here; `/accounts` redirects to `/settings`)
 - Live CoinGecko prices (60s polling) with mock fallback
 - Backend mode: holdings/accounts/assets from backend API, value from CalculatePortfolioValue
@@ -90,7 +91,7 @@ src/
 │   │   ├── rules/              # /rules page
 │   │   ├── prices/             # /prices page
 │   │   ├── yields/             # /yields page
-│   │   ├── settings/           # PAT management + Accounts
+│   │   ├── settings/           # Monthly burn + PAT management + Accounts
 │   │   ├── accounts/           # redirects to /settings
 │   │   └── assets/
 │   ├── login/ register/        # Auth pages
@@ -108,6 +109,7 @@ src/
 │   ├── use-rules.ts            # Rules + target-allocation save/delete
 │   ├── use-pats.ts             # psina PAT management
 │   ├── use-price-history.ts    # Price history for /prices
+│   ├── use-burn.ts             # Monthly burn: read both figures, set one by hand
 │   ├── use-runway.ts           # Runway (AnalyticsService.GetRunway / demo data)
 │   ├── use-macro.ts            # Macro snapshot (mock)
 │   ├── use-dashboard-config.ts # Dashboard layout (SettingsService / localStorage)

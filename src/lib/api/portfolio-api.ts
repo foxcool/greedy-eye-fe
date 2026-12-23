@@ -1,7 +1,7 @@
 // Connect-RPC endpoints for PortfolioService.
 // All methods use POST to /eye.v1.PortfolioService/<Method>.
 import { apiClient } from './client'
-import type { Portfolio, Holding, Account, AccountHealthResponse, PortfolioValueResponse, Provider } from './backend-types'
+import type { Portfolio, Holding, Account, AccountHealthResponse, GetBurnResponse, PortfolioValueResponse, Provider } from './backend-types'
 
 const RPC = (method: string) => `/eye.v1.PortfolioService/${method}`
 
@@ -215,6 +215,15 @@ export async function setAccountDisabled(id: string, disabled: boolean): Promise
     account: { id, disabled },
     updateMask: 'disabled',
   })
+}
+
+// --- Burn ---
+
+// What the caller spends a month: the observed average, the figure set by hand,
+// and which of them applies. The currency is named for the reason getRunway
+// names it.
+export async function getBurn(): Promise<GetBurnResponse> {
+  return apiClient.post<GetBurnResponse>(RPC('GetBurn'), { quoteAssetId: 'usd' })
 }
 
 // --- Providers ---

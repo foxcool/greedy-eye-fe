@@ -3,19 +3,16 @@
 import { useState } from 'react'
 import { WidgetCard } from '@/components/macro'
 import { useRunway } from '@/hooks/use-runway'
-import {
-  rawToDecimalString,
-  type GetBurnResponse,
-  type GetRunwayResponse,
-  type RunwayMonths,
-  type ValuationCoverage,
+import type {
+  GetBurnResponse,
+  GetRunwayResponse,
+  RunwayMonths,
+  ValuationCoverage,
 } from '@/lib/api/backend-types'
+import { BURN_WINDOW_MONTHS, money } from '@/lib/burn'
 import { DEMO_MODE } from '@/lib/config/data-source'
-import { formatCurrency } from '@/lib/mocks'
 import type { WidgetProps } from '../widget-registry'
 
-/** The months GetBurn averages over; coveredMonths counts within them. */
-const BURN_WINDOW_MONTHS = 6
 const MAX_NAMES = 5
 
 export function RunwayWidget({ title }: WidgetProps) {
@@ -127,12 +124,6 @@ function describeMonths(
           : 'The backend gave no reason.',
       }
   }
-}
-
-/** An absent value is a dash: rendering it as zero would state an amount. */
-function money(raw: string | undefined, decimals: number | undefined): string {
-  if (!raw) return '—'
-  return formatCurrency(rawToDecimalString(raw, decimals ?? 0) as `${number}`, 2)
 }
 
 function percent(fraction: string): string {

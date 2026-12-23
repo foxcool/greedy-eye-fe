@@ -800,10 +800,25 @@ export type YieldAlertState =
   | 'YIELD_ALERT_STATE_OVER_LIMIT'
   | 'YIELD_ALERT_STATE_NOT_ENOUGH_DATA'
 
+// What was compared to tell that money left. Older backends never send it.
+export type OutflowMeasure =
+  | 'OUTFLOW_MEASURE_UNSPECIFIED'
+  // For a lending market the size is deposits less loans.
+  | 'OUTFLOW_MEASURE_SIZE'
+  | 'OUTFLOW_MEASURE_COINS'
+  | 'OUTFLOW_MEASURE_DEPOSITS'
+
+export type YieldAlertEnd =
+  | 'YIELD_ALERT_END_UNSPECIFIED'
+  | 'YIELD_ALERT_END_ORDINARY'
+  | 'YIELD_ALERT_END_POOL_GONE'
+  | 'YIELD_ALERT_END_RULE_OFF'
+  | 'YIELD_ALERT_END_MEASURE_CHANGED'
+
 export interface YieldAlertMeasure {
   rate?: { baseRate?: string; meanRate?: string; points?: string; meanFromPublisher?: boolean }
-  // For a lending market the size is deposits less loans.
-  outflow?: { change1dPercent?: string; change7dPercent?: string; inCoins?: boolean }
+  // The changes are of what `measured` names, not of the pool's size.
+  outflow?: { change1dPercent?: string; change7dPercent?: string; inCoins?: boolean; measured?: OutflowMeasure }
 }
 
 export interface YieldAlert {
@@ -822,6 +837,8 @@ export interface YieldAlert {
   raisedAt?: string
   // The figures of startedOn.
   measure?: YieldAlertMeasure
+  // Set on an event that is over. Older backends never send it.
+  endedBecause?: YieldAlertEnd
 }
 
 export interface YieldAlertCheck {

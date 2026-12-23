@@ -13,7 +13,9 @@ import type {
   RiskFreeBasis,
   YieldAlert,
   YieldAlertCheck,
+  YieldAlertEnd,
   YieldAlertKind,
+  YieldAlertMeasure,
   YieldGroup,
   YieldKind,
   YieldRate,
@@ -367,14 +369,60 @@ export const premiumUnchecked = (r: YieldRate) =>
 // --- Alerts ---
 
 export const openAlerts = (data?: GetYieldAlertsResponse) => (data?.alerts ?? []).filter((a) => !a.endedOn)
+export const endedAlerts = (data?: GetYieldAlertsResponse) => (data?.alerts ?? []).filter((a) => a.endedOn)
+
+const END_REASONS: Partial<Record<YieldAlertEnd, string>> = {
+  YIELD_ALERT_END_ORDINARY: 'back within the limits',
+  YIELD_ALERT_END_POOL_GONE: 'the pool has been off the record for more than seven days',
+  YIELD_ALERT_END_RULE_OFF: 'the rule that raised it was turned off in the settings',
+  YIELD_ALERT_END_MEASURE_CHANGED:
+    'the pool is now measured by something else, so the event can be neither confirmed nor refuted',
+}
+
+/** Why an event is over. An older backend gives no reason, which is not "back to ordinary". */
+export const endReason = (a: YieldAlert) =>
+  `Ended: ${END_REASONS[a.endedBecause ?? 'YIELD_ALERT_END_UNSPECIFIED'] ?? 'the reason is not given'}.`
+
+interface OutflowWords {
+  /** The event, before its date. */
+  fell: string
+  /** The check of it. */
+  label: string
+  /** What the percentages are of. */
+  counted?: string
+  /** The figure cannot tell new loans from withdrawals. */
+  loansToo?: boolean
+}
+
+function outflowWords(outflow: YieldAlertMeasure['outflow']): OutflowWords {
+  switch (outflow?.measured) {
+    case 'OUTFLOW_MEASURE_DEPOSITS':
+      return { fell: 'Deposits fell', label: 'Deposits', counted: 'deposits' }
+    case 'OUTFLOW_MEASURE_COINS':
+      return { fell: 'Staked coins fell', label: 'Staked coins', counted: 'staked coins' }
+    default:
+      // The size of a lending market is deposits less loans. An older backend
+      // names no measure and says only whether it counted coins.
+      return {
+        fell: 'Available size fell',
+        label: 'Size',
+        counted: outflow?.inCoins ? 'staked coins' : undefined,
+        loansToo: !outflow?.inCoins,
+      }
+  }
+}
 
 const change = (value: string | undefined, period: string) =>
   value === undefined ? `${period} not measured` : `${signed(value)}% ${period}`
 
 /** When it began and what was measured that day. */
 export function alertText(a: YieldAlert, checkedOn?: string): { title: string; detail: string } {
-  const since = `since ${a.startedOn ?? 'an unknown day'}`
-  const old = a.lastCheckedOn && checkedOn && a.lastCheckedOn < checkedOn ? ` Last measured on ${a.lastCheckedOn}.` : ''
+  const started = a.startedOn ?? 'an unknown day'
+  const when = a.endedOn ? `from ${started} to ${a.endedOn}` : `since ${started}`
+  const old =
+    !a.endedOn && a.lastCheckedOn && checkedOn && a.lastCheckedOn < checkedOn
+      ? ` Last measured on ${a.lastCheckedOn}.`
+      : ''
   const { rate, outflow } = a.measure ?? {}
 
   if (a.kind === 'YIELD_ALERT_KIND_RATE_JUMP') {
@@ -387,24 +435,24 @@ export function alertText(a: YieldAlert, checkedOn?: string): { title: string; d
       : 'No figures given.'
     const points = Number(rate?.points ?? 0)
     const event = points > 0 ? 'Rate jump' : points < 0 ? 'Rate drop' : 'Rate change'
-    return { title: `${event} ${since}`, detail: figures + old }
+    return { title: `${event} ${when}`, detail: figures + old }
   }
   if (a.kind === 'YIELD_ALERT_KIND_OUTFLOW') {
+    const { fell, counted, loansToo } = outflowWords(outflow)
     const figures = outflow
       ? `${change(outflow.change1dPercent, 'in a day')}, ${change(outflow.change7dPercent, 'in 7 days')}${
-          outflow.inCoins ? ', counted in staked coins' : ''
+          counted ? `, counted in ${counted}` : ''
         }.`
       : 'No figures given.'
-    // The size of a lending market is deposits less loans.
-    const caveat = outflow?.inCoins ? '' : ' In a lending market this can be new loans as well as withdrawals.'
-    return { title: `Available size fell ${since}`, detail: figures + caveat + old }
+    const caveat = loansToo ? ' In a lending market this can be new loans as well as withdrawals.' : ''
+    return { title: `${fell} ${when}`, detail: figures + caveat + old }
   }
-  return { title: `Event of an unknown kind ${since}`, detail: `No figures this page can read.${old}` }
+  return { title: `Event of an unknown kind ${when}`, detail: `No figures this page can read.${old}` }
 }
 
-const CHECKS: { kind: YieldAlertKind; label: string }[] = [
-  { kind: 'YIELD_ALERT_KIND_RATE_JUMP', label: 'Rate' },
-  { kind: 'YIELD_ALERT_KIND_OUTFLOW', label: 'Size' },
+const CHECKS: { kind: YieldAlertKind; label: (c?: YieldAlertCheck) => string }[] = [
+  { kind: 'YIELD_ALERT_KIND_RATE_JUMP', label: () => 'Rate' },
+  { kind: 'YIELD_ALERT_KIND_OUTFLOW', label: (c) => outflowWords(c?.measure?.outflow).label },
 ]
 
 /** What the last check said of one pool where no open alert covers it. */
@@ -418,9 +466,10 @@ export function poolCheckLines(poolId: string, data: GetYieldAlertsResponse): st
   let calm = 0
   for (const { kind, label } of CHECKS) {
     if (open.some((a) => a.kind === kind)) continue
-    const state = checkState(own.find((c) => c.kind === kind))
+    const check = own.find((c) => c.kind === kind)
+    const state = checkState(check)
     if (state === 'calm') calm++
-    else lines.push(`${label}: ${state}`)
+    else lines.push(`${label(check)}: ${state}`)
   }
   // Only what was measured on both counts may read as calm.
   if (calm === CHECKS.length) return [`no events on ${data.checkedOn}`]

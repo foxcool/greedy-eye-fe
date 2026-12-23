@@ -4,6 +4,7 @@ import {
   alertSummary,
   alertText,
   bondDates,
+  endReason,
   marks,
   percent,
   premiumText,
@@ -86,17 +87,26 @@ export function AlertLine({
   const { title, detail } = alertText(alert, checkedOn)
   return (
     <div className="text-xs">
-      <p className="font-medium text-ge-attention">
+      <p className={alert.endedOn ? 'font-medium text-muted-foreground' : 'font-medium text-ge-attention'}>
         {named && `${[alert.name, alert.protocol, alert.chain, alert.note].filter(Boolean).join(' · ')}: `}
         {title}
       </p>
       <p className="text-muted-foreground">{detail}</p>
+      {alert.endedOn && <p className="text-muted-foreground">{endReason(alert)}</p>}
     </div>
   )
 }
 
-/** The state of the alerts as a whole, and the given open ones by name. */
-export function AlertsPanel({ alerts, listed }: { alerts: YieldAlertsResult; listed: YieldAlert[] }) {
+/** The state of the alerts as a whole, the given open ones by name, and those that are over folded away. */
+export function AlertsPanel({
+  alerts,
+  listed,
+  ended = [],
+}: {
+  alerts: YieldAlertsResult
+  listed: YieldAlert[]
+  ended?: YieldAlert[]
+}) {
   const { data, loading, error } = alerts
   return (
     <div className="space-y-2">
@@ -110,6 +120,18 @@ export function AlertsPanel({ alerts, listed }: { alerts: YieldAlertsResult; lis
       {listed.map((a) => (
         <AlertLine key={a.id} alert={a} checkedOn={data?.checkedOn} named />
       ))}
+      {ended.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
+            Ended, raised in the last 30 days: {ended.length}
+          </summary>
+          <div className="mt-2 space-y-2">
+            {ended.map((a) => (
+              <AlertLine key={a.id} alert={a} named />
+            ))}
+          </div>
+        </details>
+      )}
     </div>
   )
 }

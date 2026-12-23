@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { YieldAlertCheck, YieldRate } from '@/lib/api/backend-types'
+import type { OutflowMeasure, YieldAlertCheck, YieldAlertEnd, YieldRate } from '@/lib/api/backend-types'
 import {
   alertSummary,
   alertText,
   bondDates,
   emptyKindReason,
+  endReason,
   mergeYields,
   percent,
   poolCheckLines,
@@ -159,6 +160,58 @@ describe('alerts', () => {
     const { title, detail } = alertText({ id: 'x', kind: 'YIELD_ALERT_KIND_OUTFLOW', startedOn: '2026-06-16', measure: { outflow } })
     expect(title).toBe('Available size fell since 2026-06-16')
     expect(detail).toBe('-12.00% in a day, in 7 days not measured. In a lending market this can be new loans as well as withdrawals.')
+  })
+
+  const outflow = (measured?: OutflowMeasure, inCoins?: boolean) =>
+    alertText({
+      id: 'x',
+      kind: 'YIELD_ALERT_KIND_OUTFLOW',
+      startedOn: '2026-06-16',
+      measure: { outflow: { change1dPercent: '-12', change7dPercent: '-21', inCoins, measured } },
+    })
+  const FIGURES = '-12.00% in a day, -21.00% in 7 days'
+  const LOANS = ' In a lending market this can be new loans as well as withdrawals.'
+
+  it.each([
+    ['deposits', outflow('OUTFLOW_MEASURE_DEPOSITS'), 'Deposits fell', `${FIGURES}, counted in deposits.`],
+    ['coins', outflow('OUTFLOW_MEASURE_COINS', true), 'Staked coins fell', `${FIGURES}, counted in staked coins.`],
+    ['size', outflow('OUTFLOW_MEASURE_SIZE'), 'Available size fell', `${FIGURES}.${LOANS}`],
+    ['a backend that names no measure', outflow(), 'Available size fell', `${FIGURES}.${LOANS}`],
+    ['the same, in coins', outflow(undefined, true), 'Available size fell', `${FIGURES}, counted in staked coins.`],
+  ])('says what fell: %s', (_name, { title, detail }, fell, figures) => {
+    expect(title).toBe(`${fell} since 2026-06-16`)
+    expect(detail).toBe(figures)
+  })
+
+  it('names the check by what it measures', () => {
+    const measured = (m: OutflowMeasure) => [
+      check('a', 'RATE_JUMP', 'ORDINARY'),
+      { ...check('a', 'OUTFLOW', 'OVER_LIMIT'), measure: { outflow: { measured: m } } },
+    ]
+    const lines = (m: OutflowMeasure) => poolCheckLines('a', { checkedOn, checks: measured(m) })
+    expect(lines('OUTFLOW_MEASURE_DEPOSITS')).toEqual(['Deposits: over the limit'])
+    expect(lines('OUTFLOW_MEASURE_COINS')).toEqual(['Staked coins: over the limit'])
+    expect(lines('OUTFLOW_MEASURE_SIZE')).toEqual(['Size: over the limit'])
+  })
+
+  it.each<[YieldAlertEnd | undefined, RegExp]>([
+    ['YIELD_ALERT_END_ORDINARY', /back within the limits/],
+    ['YIELD_ALERT_END_POOL_GONE', /off the record for more than seven days/],
+    ['YIELD_ALERT_END_RULE_OFF', /turned off in the settings/],
+    ['YIELD_ALERT_END_MEASURE_CHANGED', /measured by something else.*neither confirmed nor refuted/],
+    [undefined, /the reason is not given/],
+    ['SOMETHING_NEW' as YieldAlertEnd, /the reason is not given/],
+  ])('says why an event ended: %s', (endedBecause, words) => {
+    expect(endReason({ id: 'x', endedOn: '2026-06-12', endedBecause })).toMatch(words)
+  })
+
+  it('gives both days of an event that is over, and does not call its last measure old', () => {
+    const { title, detail } = alertText(
+      { id: 'x', kind: 'YIELD_ALERT_KIND_RATE_JUMP', startedOn: '2026-06-10', endedOn: '2026-06-12', lastCheckedOn: '2026-06-12' },
+      checkedOn
+    )
+    expect(title).toBe('Rate change from 2026-06-10 to 2026-06-12')
+    expect(detail).not.toContain('Last measured')
   })
 
   it('names the direction of a rate event', () => {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { deleteAssetExternalRef, getMacroRates, listAssetsByIds, mergeAssets, searchAssets } from './assets-api'
+import { deleteAssetExternalRef, getMacroRates, getYieldAlerts, listAssetsByIds, mergeAssets, searchAssets } from './assets-api'
 
 // The catalogue is thousands of rows of airdropped litter (personal-1asm).
 // These reads exist so a page never has to load it: what goes on the wire is
@@ -14,6 +14,11 @@ beforeEach(() => {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     }))
+})
+
+it('asks for the yield events that are over too', async () => {
+  await getYieldAlerts()
+  expect(bodies()).toEqual([{ includeEnded: true }])
 })
 
 describe('listAssetsByIds', () => {

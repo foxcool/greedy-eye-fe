@@ -18,6 +18,7 @@ export type WidgetId =
   | 'top-holdings'
   | 'runway'
   | 'interest-rates'
+  | 'yields'
   | 'markets'
   | 'crypto-overview'
   | 'news'
@@ -142,6 +143,14 @@ export const WIDGET_DEFINITIONS: Record<WidgetId, WidgetDefinition> = {
     description: 'US Fed funds rate and the Bank of Russia key rate, with the date each was set.',
     defaultParams: {},
     defaultSize: 's',
+    fields: [],
+  },
+  yields: {
+    type: 'yields',
+    title: 'Yields',
+    description: 'What pools, bonds and overnight money pay now, by currency, with the premium over the risk-free rate.',
+    defaultParams: {},
+    defaultSize: 'm',
     fields: [],
   },
   markets: {

@@ -3,11 +3,14 @@ import type {
   Asset,
   AssetPricingStatus,
   AssetRiskFlag,
+  GetYieldAlertsResponse,
+  GetYieldRatesResponse,
   IdentityVerdict,
   MacroSeries,
   RiskActionHint,
   RiskFlagKind,
   StoredPrice,
+  YieldKind,
 } from './backend-types'
 
 const RPC = (method: string) => `/eye.v1.MarketDataService/${method}`
@@ -271,4 +274,26 @@ export async function listPriceHistory(
 export async function getMacroRates(): Promise<MacroSeries[]> {
   const res = await apiClient.post<{ series?: MacroSeries[] }>(RPC('GetMacroRates'), {})
   return res.series ?? []
+}
+
+// --- Yields ---
+
+// A cold read goes to the publishers: the backend gives bonds up to 2.5 minutes
+// and the exchange's terms as much again. Longer than both, so that the error
+// shown is the server's rather than a client abort.
+const YIELDS_TIMEOUT_MS = 310_000
+
+// getYieldRates reads the named kinds. minSizeUsd narrows pools only; without it
+// the instance's own setting applies. A source that cannot answer is reported in
+// the response and does not fail the call.
+export async function getYieldRates(kinds: YieldKind[], minSizeUsd?: string): Promise<GetYieldRatesResponse> {
+  const body: Record<string, unknown> = { kinds }
+  if (minSizeUsd) body['minSizeUsd'] = minSizeUsd
+  return apiClient.post<GetYieldRatesResponse>(RPC('GetYieldRates'), body, { timeout: YIELDS_TIMEOUT_MS })
+}
+
+// getYieldAlerts lists the open events only, with the last check of every
+// watched pool.
+export async function getYieldAlerts(): Promise<GetYieldAlertsResponse> {
+  return apiClient.post<GetYieldAlertsResponse>(RPC('GetYieldAlerts'), {})
 }

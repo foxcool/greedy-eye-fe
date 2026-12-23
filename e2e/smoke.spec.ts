@@ -14,6 +14,7 @@ test('sidebar navigates between sections', async ({ page }) => {
   for (const [label, heading] of [
     ['Portfolios', 'Portfolios overview'],
     ['Prices', 'Prices'],
+    ['Yields', 'Yields'],
     ['Settings', 'Settings'],
   ]) {
     await nav.getByRole('link', { name: label, exact: true }).click()

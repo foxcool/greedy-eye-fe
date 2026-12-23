@@ -639,3 +639,153 @@ export interface MacroSeries {
   readAt?: string
   source?: string
 }
+
+// --- Yields (GetYieldRates, GetYieldAlerts) ---
+// Rates and sizes are decimal strings, dates YYYY-MM-DD. Proto3 JSON omits
+// false, zero and empty values; an absent optional field means "not stated",
+// never zero.
+
+export type YieldKind =
+  | 'YIELD_KIND_UNSPECIFIED'
+  | 'YIELD_KIND_STABLECOIN'
+  | 'YIELD_KIND_LIQUID_STAKING'
+  | 'YIELD_KIND_US_TREASURY'
+  | 'YIELD_KIND_MONEY_MARKET'
+  | 'YIELD_KIND_OFZ'
+  | 'YIELD_KIND_CORPORATE_BOND'
+
+export type RiskFreeBasis =
+  | 'RISK_FREE_BASIS_UNSPECIFIED'
+  | 'RISK_FREE_BASIS_US_TREASURY_3M'
+  | 'RISK_FREE_BASIS_OFZ_SAME_TERM'
+  | 'RISK_FREE_BASIS_CBR_KEY_RATE'
+
+export interface YieldPremium {
+  basis?: RiskFreeBasis
+  riskFreeRate?: string
+  // Percentage points; below zero when the rate is under the risk-free one.
+  points?: string
+}
+
+export interface DefiPool {
+  chain?: string
+  protocol?: string
+  note?: string
+  sizeUsd?: string
+  baseRate?: string
+  rewardRate?: string
+  // More than half of the rate is rewards.
+  mostlyRewards?: boolean
+  // Far above the median of its kind: a sign of risk.
+  unusuallyHigh?: boolean
+}
+
+export interface YieldBond {
+  termDays?: number
+  isin?: string
+  // The day the yield is calculated to: the offer, else the maturity.
+  yieldToDate?: string
+  maturityDate?: string
+  offerDate?: string
+  // The broker's date for a bond that may end early; not the offer itself.
+  callDate?: string
+  amortizing?: boolean
+  // false: checked and not above the limit. Absent: not checked.
+  highPremium?: boolean
+  // The exchange has not confirmed the terms, so there is no yieldToDate and no
+  // premium. Older backends never send it.
+  termsUnconfirmed?: boolean
+}
+
+export interface YieldRate {
+  id: string
+  kind?: YieldKind
+  source?: string
+  name?: string
+  // Absent when earned in a coin, or when the source does not settle it.
+  currency?: string
+  rate?: string
+  readAt?: string
+  // The source answered and no longer lists it; the values are the last recorded.
+  notFound?: boolean
+  // The publisher's own day for the rate. Pools have none.
+  observationDate?: string
+  premium?: YieldPremium
+  pool?: DefiPool
+  bond?: YieldBond
+}
+
+export interface YieldGroup {
+  kind?: YieldKind
+  count?: number
+  medianRate?: string
+}
+
+export interface YieldSource {
+  source: string
+  // False when it could not be read and nothing earlier is held.
+  available?: boolean
+  unavailableReason?: string
+  readAt?: string
+  // The last read failed: its rates are the last known, and some may be missing.
+  refreshFailed?: boolean
+}
+
+export interface GetYieldRatesResponse {
+  rates?: YieldRate[]
+  groups?: YieldGroup[]
+  sources?: YieldSource[]
+  minSizeUsd?: string
+}
+
+export type YieldAlertKind =
+  | 'YIELD_ALERT_KIND_UNSPECIFIED'
+  | 'YIELD_ALERT_KIND_RATE_JUMP'
+  | 'YIELD_ALERT_KIND_OUTFLOW'
+
+export type YieldAlertState =
+  | 'YIELD_ALERT_STATE_UNSPECIFIED'
+  | 'YIELD_ALERT_STATE_ORDINARY'
+  | 'YIELD_ALERT_STATE_OVER_LIMIT'
+  | 'YIELD_ALERT_STATE_NOT_ENOUGH_DATA'
+
+export interface YieldAlertMeasure {
+  rate?: { baseRate?: string; meanRate?: string; points?: string; meanFromPublisher?: boolean }
+  // For a lending market the size is deposits less loans.
+  outflow?: { change1dPercent?: string; change7dPercent?: string; inCoins?: boolean }
+}
+
+export interface YieldAlert {
+  id: string
+  kind?: YieldAlertKind
+  poolId?: string
+  poolKind?: YieldKind
+  name?: string
+  chain?: string
+  protocol?: string
+  note?: string
+  startedOn?: string
+  // Absent while the event lasts.
+  endedOn?: string
+  lastCheckedOn?: string
+  raisedAt?: string
+  // The figures of startedOn.
+  measure?: YieldAlertMeasure
+}
+
+export interface YieldAlertCheck {
+  poolId?: string
+  kind?: YieldAlertKind
+  state?: YieldAlertState
+  reason?: string
+  measure?: YieldAlertMeasure
+}
+
+export interface GetYieldAlertsResponse {
+  alerts?: YieldAlert[]
+  checks?: YieldAlertCheck[]
+  // The newest recorded day. Absent when nothing is on record yet.
+  checkedOn?: string
+  // Neither today nor yesterday is on record.
+  stale?: boolean
+}

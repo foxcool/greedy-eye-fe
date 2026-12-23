@@ -21,6 +21,10 @@
 - Rules (`/rules`): lists the user's rules + Actions tab (manual buy/sell derived
   from current-vs-target deviations)
 - Prices (`/prices`): asset price table + history chart (ListPriceHistory)
+- Yields (`/yields`, widget `yields`): what DeFi pools, OFZ, corporate bonds, RUONIA
+  and US Treasuries pay (GetYieldRates) and open pool events (GetYieldAlerts). An
+  observation, not advice: never ordered by rate, one section per currency, and
+  what is not known is said in words. The rules live in `lib/yields/view.ts`
 - Settings (`/settings`): psina PAT management (for MCP/external apps) + Accounts
   (Accounts moved here; `/accounts` redirects to `/settings`)
 - Live CoinGecko prices (60s polling) with mock fallback
@@ -85,6 +89,7 @@ src/
 │   │   │   └── [id]/components/ # holdings-manager, portfolio-settings, target-allocation-editor
 │   │   ├── rules/              # /rules page
 │   │   ├── prices/             # /prices page
+│   │   ├── yields/             # /yields page
 │   │   ├── settings/           # PAT management + Accounts
 │   │   ├── accounts/           # redirects to /settings
 │   │   └── assets/
@@ -95,6 +100,7 @@ src/
 │   ├── dashboard/              # Widget grid, frame, edit mode, registry
 │   ├── macro/                  # Mock-backed widgets (demo only)
 │   ├── rules/                  # Rules view + portfolio actions
+│   ├── yields/                 # Yields page, parts shared with its widget
 │   └── prices/                 # Price table + history chart
 ├── hooks/
 │   ├── use-portfolio.ts        # Dashboard/portfolio data (backend/coingecko/mock); targets from rule when scoped
@@ -105,6 +111,7 @@ src/
 │   ├── use-runway.ts           # Runway (AnalyticsService.GetRunway / demo data)
 │   ├── use-macro.ts            # Macro snapshot (mock)
 │   ├── use-dashboard-config.ts # Dashboard layout (SettingsService / localStorage)
+│   ├── use-yields.ts           # Yield rates and pool events (backend / demo data)
 │   ├── use-holdings.ts  use-accounts.ts  use-assets.ts  use-prices.ts
 └── lib/
     ├── api/

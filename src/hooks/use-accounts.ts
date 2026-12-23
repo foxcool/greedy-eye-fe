@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { createAccount, deleteAccount, getAccountHealth, listAccounts, setAccountDisabled, updateAccount, updateSystemScopes } from '@/lib/api/portfolio-api'
+import { createAccount, deleteAccount, getAccountHealth, listAccounts, setAccountDisabled, syncAccount, updateAccount, updateSystemScopes, type SyncAccountResponse } from '@/lib/api/portfolio-api'
 import type { Account } from '@/lib/api/backend-types'
 import { invalidatePositionReads } from './invalidate-positions'
 
@@ -72,5 +72,20 @@ export function useDeleteAccount() {
   return useMutation({
     mutationFn: ({ id, cascade }: { id: string; cascade?: boolean }) => deleteAccount(id, cascade),
     onSuccess: () => invalidateAccountReads(qc),
+  })
+}
+
+// onSynced is part of the mutation, not of one mutate call: a sync takes tens
+// of seconds, and a call's own callback is dropped when its page is left.
+export function useSyncAccount(onSynced?: (res: SyncAccountResponse) => void) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => syncAccount(id),
+    onSuccess: (res) => {
+      onSynced?.(res)
+      invalidatePositionReads(qc)
+      // A sync can end a chain's run of failures or a sweep deferral.
+      qc.invalidateQueries({ queryKey: ['accounts', 'health'] })
+    },
   })
 }

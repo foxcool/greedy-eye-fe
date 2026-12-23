@@ -3,9 +3,10 @@ import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Asset } from '@/lib/api/backend-types'
-import { useCreateAccount, useDeleteAccount, useUpdateAccount } from './use-accounts'
-import { useMergeAssets } from './use-assets'
+import { useCreateAccount, useDeleteAccount, useSyncAccount, useUpdateAccount } from './use-accounts'
+import { useMergeAssets, useSetAssetVerdict } from './use-assets'
 import { useCreateHolding, useDeleteHolding, useUpdateHolding } from './use-holdings'
+import { useDeletePortfolio } from './use-portfolios'
 
 const asset = (id: string) => ({ id, name: id, symbol: id, type: 'ASSET_TYPE_CRYPTOCURRENCY' }) as Asset
 
@@ -17,6 +18,9 @@ const writes: [string, Write, unknown][] = [
   ['creating an account', useCreateAccount, { name: 'n', type: 'ACCOUNT_TYPE_MANUAL' }],
   ['updating an account', useUpdateAccount, { id: 'c', portfolioId: 'p' }],
   ['deleting an account', useDeleteAccount, { id: 'c', cascade: true }],
+  ['syncing an account', useSyncAccount, 'c'],
+  ['setting a verdict', useSetAssetVerdict, { id: 'a', verdict: 'scam' }],
+  ['deleting a portfolio', useDeletePortfolio, 'p'],
   ['merging assets', useMergeAssets, { source: asset('a'), target: asset('b') }],
 ]
 
@@ -61,4 +65,15 @@ it('merging assets also refreshes the prices and the rules it moved', async () =
   await act(() => result.current.mutateAsync({ source: asset('a'), target: asset('b') }))
 
   expect(reads.filter((key) => !client.getQueryState(key)?.isInvalidated)).toEqual([])
+})
+
+it('deleting a portfolio refreshes the accounts it held', async () => {
+  const client = new QueryClient()
+  client.setQueryData(['accounts'], [])
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
+  const { result } = renderHook(() => useDeletePortfolio(), { wrapper })
+  await act(() => result.current.mutateAsync('p'))
+  expect(client.getQueryState(['accounts'])?.isInvalidated).toBe(true)
 })

@@ -6,6 +6,7 @@ import {
   setPortfolioExcludedFromTotals,
   updatePortfolio,
 } from '@/lib/api/portfolio-api'
+import { invalidatePositionReads } from './invalidate-positions'
 
 export function usePortfolios() {
   return useQuery({
@@ -61,6 +62,11 @@ export function useDeletePortfolio() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => deletePortfolio(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['portfolios'] }),
+    // Its accounts and positions stay, outside any portfolio.
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['portfolios'] })
+      qc.invalidateQueries({ queryKey: ['accounts'] })
+      invalidatePositionReads(qc)
+    },
   })
 }

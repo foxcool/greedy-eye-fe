@@ -228,9 +228,8 @@ export function useSetAssetVerdict() {
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['assets'] })
       qc.invalidateQueries({ queryKey: ['asset', id] })
-      // A quarantining verdict takes the row off the map, and the value of a
-      // linked group is read from the map.
-      qc.invalidateQueries({ queryKey: ['heatmap'] })
+      // A quarantining verdict takes the asset's positions out of every sum.
+      invalidatePositionReads(qc)
     },
   })
 }

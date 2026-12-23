@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import type { HeatmapResult } from '@/hooks/use-heatmap'
 import type { PricePoint } from '@/hooks/use-price-history'
 import { MIN_SPARKLINE_POINTS, Sparkline, TopHoldingsCard } from './top-holdings-widget'
@@ -73,5 +73,25 @@ describe('TopHoldingsCard', () => {
     const row = screen.getByText('BTC').closest('tr')!
     expect(row.lastElementChild).toHaveTextContent('—')
     expect(screen.queryByText(/0\.0+%/)).toBeNull()
+  })
+
+  it('lists the members of a grouped row in its tooltip, and gives an ordinary row none', () => {
+    const grouped: HeatmapResult = {
+      ...result,
+      data: {
+        quoteAssetId: 'usd',
+        nodes: [
+          {
+            id: 'btc', label: 'BTC', assetId: 'btc', size: 900, price: 60000, colorValue: 2,
+            members: [{ assetId: 'btc', label: 'BTC', size: 500 }, { assetId: 'btc-peg', label: 'xBTC', size: 400 }],
+          },
+          { id: 'sber', label: 'SBER', assetId: 'sber', size: 100, members: [{ assetId: 'sber', label: 'SBER', size: 100 }] },
+        ],
+      },
+    }
+    render(<TopHoldingsCard title="Top holdings" useData={() => grouped} limit={8} />)
+    const tooltips = screen.getAllByRole('tooltip')
+    expect(tooltips).toHaveLength(1)
+    expect(within(tooltips[0]).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['BTC$500', 'xBTC$400'])
   })
 })

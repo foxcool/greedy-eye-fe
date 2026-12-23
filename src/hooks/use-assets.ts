@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   addAssetRiskFlag,
   createAsset,
@@ -8,10 +8,12 @@ import {
   getAsset,
   getLatestPrice,
   getPricingStatus,
+  linkAsset,
   listAssetsByIds,
   mergeAssets,
   searchAssets,
   setAssetVerdict,
+  unlinkAsset,
   updateAsset,
   type AddRiskFlagInput,
 } from '@/lib/api/assets-api'
@@ -162,6 +164,54 @@ export function useMergeAssets() {
   })
 }
 
+// usePlanLink and usePlanUnlink ask what the write would do. Not cached past the
+// dialog: a plan from an earlier opening is no evidence about the rows now.
+export function usePlanLink(assetId: string, underlyingAssetId: string | undefined) {
+  return useQuery({
+    queryKey: ['asset-link-plan', assetId, underlyingAssetId],
+    queryFn: () => linkAsset({ assetId, underlyingAssetId: underlyingAssetId!, dryRun: true }),
+    enabled: Boolean(underlyingAssetId),
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
+export function usePlanUnlink(assetId: string) {
+  return useQuery({
+    queryKey: ['asset-unlink-plan', assetId],
+    queryFn: () => unlinkAsset({ assetId, dryRun: true }),
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
+// What a link changes: both cards, the link id on list rows, the holdings read
+// by group, and the grouping of the map. No price, total or verdict moves.
+function invalidateLinkReads(qc: QueryClient) {
+  for (const key of ['asset', 'assets', 'holdings', 'heatmap']) {
+    qc.invalidateQueries({ queryKey: [key] })
+  }
+}
+
+export function useLinkAsset() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { assetId: string; underlyingAssetId: string }) =>
+      linkAsset({ ...input, dryRun: false }),
+    onSuccess: () => invalidateLinkReads(qc),
+  })
+}
+
+export function useUnlinkAsset() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (assetId: string) => unlinkAsset({ assetId, dryRun: false }),
+    onSuccess: () => invalidateLinkReads(qc),
+  })
+}
+
 export function useSetAssetVerdict() {
   const qc = useQueryClient()
   return useMutation({
@@ -175,6 +225,9 @@ export function useSetAssetVerdict() {
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['assets'] })
       qc.invalidateQueries({ queryKey: ['asset', id] })
+      // A quarantining verdict takes the row off the map, and the value of a
+      // linked group is read from the map.
+      qc.invalidateQueries({ queryKey: ['heatmap'] })
     },
   })
 }

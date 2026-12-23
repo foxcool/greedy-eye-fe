@@ -9,6 +9,8 @@ export interface HeatmapRequestOptions {
   groupBy?: HeatmapGroupBy
   window?: HeatmapWindow
   quoteAssetId?: string
+  // One leaf per stored asset row instead of one per canonical asset.
+  splitRows?: boolean
 }
 
 function heatmapBody(opts: HeatmapRequestOptions) {
@@ -16,6 +18,7 @@ function heatmapBody(opts: HeatmapRequestOptions) {
     ...(opts.groupBy ? { groupBy: opts.groupBy } : {}),
     ...(opts.window ? { window: opts.window } : {}),
     ...(opts.quoteAssetId ? { quoteAssetId: opts.quoteAssetId } : {}),
+    ...(opts.splitRows ? { splitRows: true } : {}),
   }
 }
 

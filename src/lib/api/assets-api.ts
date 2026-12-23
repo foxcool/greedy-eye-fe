@@ -6,6 +6,7 @@ import type {
   GetYieldAlertsResponse,
   GetYieldRatesResponse,
   IdentityVerdict,
+  LinkedAsset,
   MacroSeries,
   RiskActionHint,
   RiskFlagKind,
@@ -165,6 +166,37 @@ export async function mergeAssets(input: {
     riskFlagsMoved: n(res.riskFlagsMoved),
     rulesRewritten: n(res.rulesRewritten),
   }
+}
+
+// --- Link (group rows of one real asset, without merging them) ---
+
+export interface LinkPlan {
+  // False when the link already exists: nothing was or would be written.
+  changed: boolean
+  asset?: LinkedAsset
+  underlying?: LinkedAsset
+}
+
+// linkAsset points a row at the canonical asset it is the same real thing as.
+// Admin-only. Like mergeAssets it always says whether it plans or writes.
+export async function linkAsset(input: {
+  assetId: string
+  underlyingAssetId: string
+  dryRun: boolean
+}): Promise<LinkPlan> {
+  const res = await apiClient.post<Partial<LinkPlan>>(RPC('LinkAsset'), input)
+  return { ...res, changed: Boolean(res.changed) }
+}
+
+export interface UnlinkPlan {
+  // False when the asset had no link: nothing was or would be written.
+  changed: boolean
+  previousUnderlyingAssetId?: string
+}
+
+export async function unlinkAsset(input: { assetId: string; dryRun: boolean }): Promise<UnlinkPlan> {
+  const res = await apiClient.post<Partial<UnlinkPlan>>(RPC('UnlinkAsset'), input)
+  return { ...res, changed: Boolean(res.changed) }
 }
 
 // --- Risk flags (identity axis 2) ---

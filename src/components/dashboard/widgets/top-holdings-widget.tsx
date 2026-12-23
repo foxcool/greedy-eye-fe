@@ -1,5 +1,7 @@
 'use client'
 
+import { useId } from 'react'
+import { groupedMembers, TileMembers } from '@/components/heatmap/tile-members'
 import { WidgetCard, changeColor } from '@/components/macro'
 import { useAssetsByIds } from '@/hooks/use-assets'
 import { useBalanceHeatmap, usePortfolioHeatmap, type HeatmapResult } from '@/hooks/use-heatmap'
@@ -114,7 +116,7 @@ function TopHoldingRow({ rank, node, name }: { rank: number; node: RankedNode; n
     <tr className="border-t border-border">
       <td className="py-1 text-muted-foreground tabular-nums">{rank}</td>
       <td className="py-1">
-        <span className="font-medium">{node.label ?? node.assetId}</span>
+        <HoldingLabel node={node} />
         {name && <span className="ml-1 text-xs text-muted-foreground">{name}</span>}
       </td>
       <td className="py-1">
@@ -129,6 +131,29 @@ function TopHoldingRow({ rank, node, name }: { rank: number; node: RankedNode; n
         <td className="py-1 text-right tabular-nums text-muted-foreground">—</td>
       )}
     </tr>
+  )
+}
+
+/** The symbol; on a row that groups linked assets, with their list on hover or focus. */
+function HoldingLabel({ node }: { node: RankedNode }) {
+  const tooltipId = useId()
+  const members = groupedMembers(node)
+  const label = node.label ?? node.assetId
+  if (members.length === 0) return <span className="font-medium">{label}</span>
+
+  return (
+    <div className="group relative inline-block outline-none" tabIndex={0} aria-describedby={tooltipId}>
+      <span className="font-medium underline decoration-dotted underline-offset-4 group-focus-visible:ring-2 group-focus-visible:ring-ring">
+        {label}
+      </span>
+      <div
+        id={tooltipId}
+        role="tooltip"
+        className="invisible absolute left-0 top-full z-50 w-max rounded-md border border-border bg-popover px-3 py-2 text-sm shadow-md group-hover:visible group-focus:visible"
+      >
+        <TileMembers members={members} />
+      </div>
+    </div>
   )
 }
 

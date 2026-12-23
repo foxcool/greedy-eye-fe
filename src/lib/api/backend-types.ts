@@ -241,9 +241,23 @@ export interface Asset {
   // proto3 cannot tell the two apart.
   externalRefs?: AssetExternalRef[]
   riskFlags?: AssetRiskFlag[]
+  // The canonical asset this row is the same real thing as (a bridged or pegged
+  // copy, a listing on another venue). Carried by every read; absent on a
+  // canonical asset and on an unlinked one. The link groups rows and nothing
+  // more: no price, verdict or holding crosses it.
+  underlyingAssetId?: string
+  // Both sides of the link, populated by GetAsset only. From any other read an
+  // absent list means "not loaded", never "this asset has no members".
+  // `underlying` can be absent beside a set underlyingAssetId: the backend
+  // answers without it when its lookup failed.
+  underlying?: LinkedAsset
+  members?: LinkedAsset[]
   createdAt: string
   updatedAt: string
 }
+
+// LinkedAsset names the other side of an asset link, enough to label it.
+export type LinkedAsset = Pick<Asset, 'id' | 'name' | 'type' | 'symbol' | 'market' | 'identityVerdict'>
 
 // AssetExternalRef maps an asset to its identifier in an external namespace. On
 // a chain, identity is the contract and not the symbol — this is what keeps a
@@ -420,8 +434,18 @@ export interface HeatmapNode {
   parentId?: string
   size?: number
   colorValue?: number
+  // On a leaf that groups linked rows, the canonical asset's own price.
   price?: number
   assetId?: string
+  // The asset rows this leaf sums, the canonical one included when it is held.
+  // On every leaf of the default map; empty with splitRows and on a group node.
+  members?: HeatmapNodeMember[]
+}
+
+export interface HeatmapNodeMember {
+  assetId: string
+  label?: string
+  size?: number
 }
 
 export interface GetHeatmapResponse {
@@ -609,8 +633,25 @@ export function rawToDecimalString(raw: string | undefined | null, decimals: num
   return (negative ? '-' : '') + whole + (fraction ? '.' + fraction : '')
 }
 
-// decimalStringToRaw is the inverse, exactly: "1234.567890123456789012" at 18
-// decimals is "1234567890123456789012". It refuses rather than rounds — more
+// sumQuantities adds holdings up in asset units, exactly. Rows of one group carry
+// different scales (a bridged copy may have 18 decimals where the original has
+// 8), so each raw amount is brought to the widest scale before adding. A raw
+// amount may itself carry a fraction; it only widens that holding's scale.
+export function sumQuantities(holdings: Pick<Holding, 'amount' | 'decimals'>[]): string {
+  const parts = holdings.map(({ amount, decimals }) => {
+    const [whole, fraction = ''] = (amount || '0').split('.')
+    return { raw: BigInt(whole + fraction), scale: (decimals ?? 0) + fraction.length }
+  })
+  const scale = Math.max(0, ...parts.map((p) => p.scale))
+  const total = parts.reduce(
+    (sum, p) => sum + p.raw * BigInt('1'.padEnd(scale - p.scale + 1, '0')),
+    BigInt(0)
+  )
+  return rawToDecimalString(total.toString(), scale)
+}
+
+// decimalStringToRaw is the inverse of rawToDecimalString, exactly:
+// "1234.567890123456789012" at 18 decimals is "1234567890123456789012". It refuses rather than rounds — more
 // fraction digits than the asset carries, or anything that is not a plain
 // non-negative decimal, is an error for the caller to show.
 export function decimalStringToRaw(value: string, decimals: number): string {

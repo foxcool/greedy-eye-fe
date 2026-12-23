@@ -2,8 +2,9 @@
 
 import { useMemo } from 'react'
 import { Treemap, ResponsiveContainer, Tooltip } from 'recharts'
-import type { HeatmapNode } from '@/lib/api/backend-types'
+import type { HeatmapNode, HeatmapNodeMember } from '@/lib/api/backend-types'
 import { formatCurrency } from '@/lib/mocks'
+import { groupedMembers, TileMembers } from './tile-members'
 
 // Change % beyond which the tile color saturates (coin360 convention).
 const COLOR_CLAMP = 8
@@ -19,7 +20,9 @@ interface TileDatum {
   colorValue: number
   price?: number
   assetId?: string
-  [key: string]: string | number | undefined
+  /** Rows behind a grouped tile; empty for an ordinary one. */
+  members?: HeatmapNodeMember[]
+  [key: string]: string | number | HeatmapNodeMember[] | undefined
 }
 
 // Tile fill interpolates between the card background and the market
@@ -134,7 +137,7 @@ interface TooltipEntry {
   payload?: TileDatum
 }
 
-function HeatTooltip({ active, payload }: { active?: boolean; payload?: TooltipEntry[] }) {
+export function HeatTooltip({ active, payload }: { active?: boolean; payload?: TooltipEntry[] }) {
   const datum = payload?.[0]?.payload
   if (!active || !datum) return null
   return (
@@ -148,6 +151,9 @@ function HeatTooltip({ active, payload }: { active?: boolean; payload?: TooltipE
         <p className="text-xs text-muted-foreground tabular-nums">
           price {formatCurrency(datum.price)}
         </p>
+      )}
+      {datum.members && datum.members.length > 0 && (
+        <TileMembers members={datum.members} className="mt-1 border-t border-border pt-1" />
       )}
     </div>
   )
@@ -177,6 +183,7 @@ export function Heatmap({ nodes, height = '100%', onLeafClick }: HeatmapProps) {
           colorValue: n.colorValue ?? 0,
           price: n.price,
           assetId: n.assetId,
+          members: groupedMembers(n),
         })),
     [nodes]
   )

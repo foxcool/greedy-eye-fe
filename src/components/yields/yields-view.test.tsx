@@ -234,7 +234,16 @@ const ALERTS: GetYieldAlertsResponse = {
       lastCheckedOn: '2026-06-17',
       measure: { rate: { baseRate: '9.1', meanRate: '5.2', points: '3.9' } },
     },
-    { id: 'over', kind: 'YIELD_ALERT_KIND_RATE_JUMP', poolId: 'p', startedOn: '2026-05-01', endedOn: '2026-05-09' },
+    {
+      id: 'over',
+      kind: 'YIELD_ALERT_KIND_OUTFLOW',
+      poolId: 'p',
+      name: 'p',
+      startedOn: '2026-05-01',
+      endedOn: '2026-05-09',
+      measure: { outflow: { change1dPercent: '-14', measured: 'OUTFLOW_MEASURE_SIZE' } },
+      endedBecause: 'YIELD_ALERT_END_MEASURE_CHANGED',
+    },
   ],
   checks: [
     { poolId: 'p', kind: 'YIELD_ALERT_KIND_RATE_JUMP', state: 'YIELD_ALERT_STATE_OVER_LIMIT' },
@@ -256,7 +265,21 @@ describe('pool events', () => {
     expect(row.getByText('Rate jump since 2026-06-14')).toBeInTheDocument()
     expect(row.getByText(FIGURES)).toBeInTheDocument()
     expect(row.getByText('Size: not enough data yet (fewer than 7 days on record)')).toBeInTheDocument()
-    expect(screen.queryByText(/2026-05-01/)).toBeNull()
+    expect(row.queryByText(/2026-05-01/)).toBeNull()
+  })
+
+  it('folds events that are over into a list of their own, with why they ended', () => {
+    show({ rates: [pool('p', '90000000', '9.1')] }, ALERTS)
+    const list = screen.getByText('Ended, raised in the last 30 days: 1').closest('details')!
+    expect(list).not.toHaveAttribute('open')
+    expect(within(list).getByText('p: Available size fell from 2026-05-01 to 2026-05-09')).toBeInTheDocument()
+    expect(within(list).getByText(/^Ended: the pool is now measured by something else/)).toBeInTheDocument()
+    expect(within(list).queryByText(/Rate jump/)).toBeNull()
+  })
+
+  it('has no such list when nothing ended', () => {
+    show({ rates: [pool('p', '90000000', '9.1')] }, { ...ALERTS, alerts: [ALERTS.alerts![0]] })
+    expect(screen.queryByText(/^Ended/)).toBeNull()
   })
 
   it('still shows an open event whose pool is not in the list', () => {
@@ -268,6 +291,7 @@ describe('pool events', () => {
     render(<YieldsCard title="Yields" data={data({ rates: [pool('p', '90000000', '9.1')] })} alerts={{ data: ALERTS }} rows={1} />)
     expect(screen.getByText(/^p: Rate jump since 2026-06-14/)).toBeInTheDocument()
     expect(screen.getByText(FIGURES)).toBeInTheDocument()
+    expect(screen.queryByText(/2026-05-01|^Ended/)).toBeNull()
   })
 
   it('keeps the rates when the events cannot be read, and does not call it calm', () => {

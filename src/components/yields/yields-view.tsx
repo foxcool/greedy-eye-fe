@@ -15,6 +15,7 @@ import { DEMO_MODE } from '@/lib/config/data-source'
 import {
   YIELD_KINDS,
   emptyKindReason,
+  endedAlerts,
   isPoolKind,
   kindLabel,
   openAlerts,
@@ -95,7 +96,7 @@ export function YieldsView({ data, alerts, minSize, onMinSizeChange }: YieldsVie
       </div>
 
       <SourceNotes data={data} />
-      <AlertsPanel alerts={alerts} listed={elsewhere} />
+      <AlertsPanel alerts={alerts} listed={elsewhere} ended={endedAlerts(alerts.data)} />
 
       {listed.length === 0 && <p className="text-sm text-muted-foreground">Nothing matches these filters.</p>}
       {listed.map((s) => (

@@ -324,8 +324,8 @@ export async function getYieldRates(kinds: YieldKind[], minSizeUsd?: string): Pr
   return apiClient.post<GetYieldRatesResponse>(RPC('GetYieldRates'), body, { timeout: YIELDS_TIMEOUT_MS })
 }
 
-// getYieldAlerts lists the open events only, with the last check of every
-// watched pool.
+// getYieldAlerts lists the open events and those raised in the last 30 days that
+// are over, with the last check of every watched pool.
 export async function getYieldAlerts(): Promise<GetYieldAlertsResponse> {
-  return apiClient.post<GetYieldAlertsResponse>(RPC('GetYieldAlerts'), {})
+  return apiClient.post<GetYieldAlertsResponse>(RPC('GetYieldAlerts'), { includeEnded: true })
 }

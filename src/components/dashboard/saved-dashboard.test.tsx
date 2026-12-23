@@ -48,6 +48,6 @@ it('still draws that layout, without adding the widget to it', async () => {
 it('draws the yields widget from a saved layout, from demo data', async () => {
   show({ version: 1, widgets: [{ id: 'y', type: 'yields', params: {}, order: 0, size: 'l' }] })
   expect(await screen.findByText('RUONIA')).toBeInTheDocument()
-  expect(screen.getByText(/USDS · sample-savings · Base: Available size fell since/)).toBeInTheDocument()
+  expect(screen.getByText(/USDS · sample-savings · Base: Deposits fell since/)).toBeInTheDocument()
   expect(screen.getByText('Demo Issuer A 01')).toBeInTheDocument()
 })

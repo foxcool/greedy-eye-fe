@@ -1,7 +1,7 @@
 // Connect-RPC endpoints for AnalyticsService.
 // All methods use POST to /eye.v1.AnalyticsService/<Method>.
 import { apiClient } from './client'
-import type { GetHeatmapResponse, HeatmapGroupBy, HeatmapWindow } from './backend-types'
+import type { GetHeatmapResponse, GetRunwayResponse, HeatmapGroupBy, HeatmapWindow } from './backend-types'
 
 const RPC = (method: string) => `/eye.v1.AnalyticsService/${method}`
 
@@ -39,4 +39,11 @@ export async function getBalanceHeatmap(
     scope: 'HEATMAP_SCOPE_BALANCE',
     ...heatmapBody(opts),
   })
+}
+
+// The caller's runway, over every portfolio kept in totals. The currency is
+// named rather than left to the instance default because the UI prints dollars;
+// calculatePortfolioValue does the same.
+export async function getRunway(): Promise<GetRunwayResponse> {
+  return apiClient.post<GetRunwayResponse>(RPC('GetRunway'), { quoteAssetId: 'usd' })
 }

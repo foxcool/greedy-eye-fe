@@ -360,6 +360,12 @@ export interface ValuationCoverage {
   unpricedTruncated?: boolean
   // The oldest fresh quote behind the result; unset when nothing was priced.
   pricesAsOf?: string
+  // The oldest update among the SYNCED holdings behind the result. Unset with
+  // pricedCount above zero means no synced amount stands behind it, not that
+  // the amounts are current.
+  amountsAsOf?: string
+  // Priced holdings valued by a quote past the freshness policy. They stay in.
+  staleCount?: number
 }
 
 export interface UnpricedHolding {
@@ -460,6 +466,115 @@ export interface HeatmapBreadthLeaf {
   label?: string
   changePct?: number
   stale?: boolean // priced from a stale quote
+}
+
+// --- Analytics (runway) ---
+
+// Whether a length in months could be stated, and if not, why.
+export type RunwayStatus =
+  | 'RUNWAY_STATUS_UNSPECIFIED'
+  | 'RUNWAY_STATUS_KNOWN'
+  | 'RUNWAY_STATUS_BURN_UNKNOWN'
+  | 'RUNWAY_STATUS_INCOME_COVERS'
+  | 'RUNWAY_STATUS_ZERO_BURN'
+  | 'RUNWAY_STATUS_UNPRICED'
+  | 'RUNWAY_STATUS_BEYOND_HORIZON'
+
+export interface RunwayMonths {
+  status?: RunwayStatus
+  // Decimal months rounded down to a tenth ("14.3"). Set only with KNOWN.
+  months?: string
+}
+
+export type BurnSource =
+  | 'BURN_SOURCE_UNSPECIFIED'
+  | 'BURN_SOURCE_OBSERVED'
+  | 'BURN_SOURCE_MANUAL'
+  | 'BURN_SOURCE_UNKNOWN'
+
+// One month of the observation window; `gaps` says why it is not covered.
+export interface BurnMonth {
+  month?: string
+  covered?: boolean
+  gaps?: string[]
+}
+
+// An account, or one chain of it, whose spending the observed burn misses.
+export interface UnreadSpending {
+  accountId?: string
+  accountName?: string
+  // Absent when it is the whole account.
+  chain?: string
+  reason?: string
+}
+
+// Outflows in one asset that no value includes.
+export interface UnvaluedSpending {
+  assetId?: string
+  symbol?: string
+  events?: number
+}
+
+// Values are raw integer strings scaled by valueDecimals.
+export interface GetBurnResponse {
+  valueDecimals?: number
+  // Which figure applies, and that figure. The figure set by hand applies
+  // whenever one is set, even when it cannot be converted: the observed average
+  // does not stand in for it, so UNKNOWN may come with an observed value.
+  source?: BurnSource
+  monthlyValue?: string
+  observedMonthlyValue?: string
+  observedUnclassifiedValue?: string
+  // Decimal fraction, 0.0000 to 1.0000.
+  observedUnclassifiedShare?: string
+  coveredMonths?: number
+  observedUnknownReason?: string
+  // As set, unscaled; absent when none is set.
+  manualAmount?: string
+  manualCurrency?: string
+  manualMonthlyValue?: string
+  manualUnknownReason?: string
+  months?: BurnMonth[]
+  unvalued?: UnvaluedSpending[]
+  unread?: UnreadSpending[]
+  warnings?: string[]
+  observedParValue?: string
+  observedParEvents?: number
+}
+
+// How long the caller's liquid money lasts. Values are raw integer strings
+// scaled by valueDecimals. Each of the three lengths has its own status.
+export interface GetRunwayResponse {
+  quoteAssetId?: string
+  valueDecimals?: number
+  calculatedAt?: string
+  // liquid / (burn - income)
+  months?: RunwayMonths
+  // liquid / burn
+  monthsWithoutIncome?: RunwayMonths
+  // liquid stable / burn
+  stableMonths?: RunwayMonths
+  // The sum of liquid, locked and unflagged.
+  totalValue?: string
+  liquidValue?: string
+  lockedValue?: string
+  // Holdings whose source does not say how soon they can be spent.
+  unflaggedValue?: string
+  liquidStableValue?: string
+  // Decimal fraction; absent when nothing is liquid.
+  liquidStableShare?: string
+  // incomeNetValue / 12, over [incomeFrom, incomeTo).
+  monthlyIncomeValue?: string
+  incomeNetValue?: string
+  incomeFrom?: string
+  incomeTo?: string
+  // Events partly or wholly missing from the income, in either direction.
+  unvaluedIncomeEvents?: number
+  burn?: GetBurnResponse
+  excludedCount?: number
+  excludedValue?: string
+  coverage?: ValuationCoverage
+  notes?: string[]
 }
 
 // Converts int64 holding amount string to decimal number.

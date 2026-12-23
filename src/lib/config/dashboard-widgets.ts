@@ -16,6 +16,7 @@ export type WidgetId =
   | 'portfolio-value'
   | 'heatmap'
   | 'top-holdings'
+  | 'runway'
   | 'interest-rates'
   | 'markets'
   | 'crypto-overview'
@@ -125,6 +126,15 @@ export const WIDGET_DEFINITIONS: Record<WidgetId, WidgetDefinition> = {
     defaultParams: { scope: 'balance', portfolioId: '' },
     defaultSize: 'm',
     fields: [SCOPE_FIELD, PORTFOLIO_FIELD],
+  },
+  runway: {
+    type: 'runway',
+    title: 'Runway',
+    description: 'How many months your liquid money lasts at your current spending and income.',
+    defaultParams: {},
+    defaultSize: 'm',
+    // Per owner, not per portfolio: there is nothing to pick.
+    fields: [],
   },
   'interest-rates': {
     type: 'interest-rates',

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { RunwayWidget } from '@/components/dashboard/widgets/runway-widget'
 import { PortfolioValueHeader } from '@/components/portfolio/portfolio-value-header'
 import { PortfolioScopeProvider } from '@/lib/portfolio-scope'
 import type { Portfolio } from '@/lib/api/backend-types'
@@ -128,6 +129,20 @@ describe('a portfolio flagged out of totals', () => {
       portfolio: { id: 'paper', excludedFromTotals: false },
       updateMask: 'excludedFromTotals',
     })
+  })
+
+  it('has the runway asked again once it is toggled', async () => {
+    renderWithClient(
+      <>
+        <RunwayWidget title="Runway" instance={{ id: 'r', type: 'runway', params: {}, order: 0, size: 'm' }} />
+        <PortfolioSettings portfolio={paper} />
+      </>
+    )
+    await screen.findByTestId('runway-main')
+    expect(requestsTo('GetRunway')).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Keep out of All portfolios totals' }))
+    await waitFor(() => expect(requestsTo('GetRunway')).toHaveLength(2))
   })
 
   it('offers an unflagged portfolio the same switch, unchecked', async () => {

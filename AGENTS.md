@@ -10,8 +10,9 @@
   `dashboard.v1`; localStorage in demo mode. Registry in
   `lib/config/dashboard-widgets.ts` (definitions) and
   `components/dashboard/widget-registry.tsx` (components). Real widgets:
-  portfolio-value, heatmap, top-holdings. The macro widgets (rates, markets, crypto, news)
-  are mock-backed and offered in demo mode only
+  portfolio-value, heatmap, top-holdings, runway (per owner, no parameters),
+  interest-rates (GetMacroRates). The other macro widgets (markets, crypto,
+  news) are mock-backed and offered in demo mode only
 - Portfolios: `/portfolios` aggregate overview + list; `/portfolios/[id]` with
   Overview / Holdings / Settings tabs, scoped via PortfolioScopeProvider
 - Target allocations: per-asset target % persisted in an AutomationService rule
@@ -101,6 +102,7 @@ src/
 │   ├── use-rules.ts            # Rules + target-allocation save/delete
 │   ├── use-pats.ts             # psina PAT management
 │   ├── use-price-history.ts    # Price history for /prices
+│   ├── use-runway.ts           # Runway (AnalyticsService.GetRunway / demo data)
 │   ├── use-macro.ts            # Macro snapshot (mock)
 │   ├── use-dashboard-config.ts # Dashboard layout (SettingsService / localStorage)
 │   ├── use-holdings.ts  use-accounts.ts  use-assets.ts  use-prices.ts

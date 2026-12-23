@@ -145,9 +145,10 @@ export function getAllocationChartData(
 }
 
 /**
- * Format currency for display
+ * Format currency for display. A decimal string is formatted exactly, without
+ * passing through a float.
  */
-export function formatCurrency(value: number, decimals = 0): string {
+export function formatCurrency(value: number | `${number}`, decimals = 0): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',

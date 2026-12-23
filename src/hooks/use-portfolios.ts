@@ -40,8 +40,8 @@ export function useUpdatePortfolio() {
 }
 
 // Moving a portfolio in or out of the totals changes every cross-portfolio
-// figure, not only its own row: the summed value, the balance map, the held
-// list.
+// figure, not only its own row: the summed value, the balance map, the
+// runway, the held list.
 export function useSetPortfolioExcludedFromTotals() {
   const qc = useQueryClient()
   return useMutation({
@@ -51,6 +51,7 @@ export function useSetPortfolioExcludedFromTotals() {
       qc.invalidateQueries({ queryKey: ['portfolios'] })
       qc.invalidateQueries({ queryKey: ['portfolio'] })
       qc.invalidateQueries({ queryKey: ['heatmap'] })
+      qc.invalidateQueries({ queryKey: ['runway'] })
       qc.invalidateQueries({ queryKey: ['holdings'] })
     },
   })

@@ -324,14 +324,15 @@ only when `DEMO_MODE` is on.
 
 ### 8.3 Caching Strategy
 
-Defaults (`lib/config/query-client.ts`): `staleTime` 30s, `gcTime` 5min, 3 retries
-with exponential backoff (capped at 30s), refetch on window focus and on reconnect.
+Defaults (`lib/config/query-client.ts`): `staleTime` 30s, `gcTime` 5min, one retry
+(§8.5), refetch on window focus and on reconnect.
 
 | Data | Stale time | Polling |
 |------|-----------|---------|
 | Portfolio value / holdings | 5 min | no |
 | Prices, price history | 5 min | no |
 | Heatmap (portfolio, balance) | 60 s | no |
+| Runway | 60 s, always asked on mount | no |
 | Macro widgets | 60 s | no |
 | Dashboard layout | never refetched | no |
 
@@ -361,10 +362,9 @@ global activity indicator.
 
 - API errors: `ApiError` with status and parsed body
 - Mutations: global `MutationCache.onError` → toast; a local `onError` may add to it
-- Two retry layers, deliberately different: `apiClient` retries once, on 5xx and
-  network failures only — **4xx never retries** — with a 1s–5s backoff and a
-  10s per-request timeout; TanStack Query retries a *query* 3× on top of that
-  (mutations once)
+- One retry layer: TanStack Query repeats a failed *query* once, after about 1s,
+  and never on a 4xx; mutations are never repeated. `apiClient` sends once, with a
+  10s timeout unless the call sets its own; the only re-send is after a 401 refresh
 - Forms: Zod messages
 - 401: single-flight refresh, then redirect (§6.3)
 - Component-level error boundaries: **not implemented** (see §11)

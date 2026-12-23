@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import {
   Table,
@@ -13,11 +12,10 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { AccountForm, type AccountFormResult } from './account-form'
-import { useAccounts, useAccountHealth, useCreateAccount, useUpdateAccount, useUpdateSystemScopes, useDeleteAccount, useSetAccountDisabled } from '@/hooks/use-accounts'
+import { useAccounts, useAccountHealth, useCreateAccount, useUpdateAccount, useUpdateSystemScopes, useDeleteAccount, useSetAccountDisabled, useSyncAccount } from '@/hooks/use-accounts'
 import { HealthCell, HealthNotice } from './account-health'
 import { usePortfolios } from '@/hooks/use-portfolios'
 import { useAuth } from '@/lib/auth/auth-context'
-import { syncAccount } from '@/lib/api/portfolio-api'
 import type { Account } from '@/lib/api/backend-types'
 import { summarizeSync, describeSync } from '@/lib/accounts/sync-result'
 import { scopeSteps } from '@/lib/accounts/scope-steps'
@@ -119,24 +117,17 @@ export function AccountList() {
     ? {}
     : Object.fromEntries((health.data?.accounts ?? []).map((h) => [h.accountId, h]))
 
-  const queryClient = useQueryClient()
-  const sync = useMutation({
-    mutationFn: (id: string) => syncAccount(id),
-    onSuccess: (res) => {
-      // A 200 can still carry per-item problems; surface them, not a silent success.
-      const outcome = summarizeSync(res)
-      if (outcome.partial) {
-        const { title, detail } = describeSync(outcome)
-        toast.warning(title, {
-          description: detail,
-          duration: 15_000,
-          classNames: { description: 'whitespace-pre-line' },
-        })
-      }
-      queryClient.invalidateQueries({ queryKey: ['holdings'] })
-      // A sync can end a chain's run of failures or a sweep deferral.
-      queryClient.invalidateQueries({ queryKey: ['accounts', 'health'] })
-    },
+  const sync = useSyncAccount((res) => {
+    // A 200 can still carry per-item problems; surface them, not a silent success.
+    const outcome = summarizeSync(res)
+    if (outcome.partial) {
+      const { title, detail } = describeSync(outcome)
+      toast.warning(title, {
+        description: detail,
+        duration: 15_000,
+        classNames: { description: 'whitespace-pre-line' },
+      })
+    }
   })
 
   const [createOpen, setCreateOpen] = useState(false)

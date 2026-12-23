@@ -27,7 +27,7 @@ function isTab(v: string | null): v is Tab {
  * /assets as three questions instead of one table.
  *
  * Mine — what do I hold and what is it worth. Review — which of my positions did
- * the scorer pull out of the total, and was it right. Catalog — find any asset
+ * the scorer flag, and was it right. Catalog — find any asset
  * by name or contract. The old page answered only the third, and led with 1495
  * quarantine rows of which a few hundred touched the reader's money.
  *

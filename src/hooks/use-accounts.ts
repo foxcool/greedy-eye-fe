@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { createAccount, deleteAccount, getAccountHealth, listAccounts, setAccountDisabled, updateAccount, updateSystemScopes } from '@/lib/api/portfolio-api'
 import type { Account } from '@/lib/api/backend-types'
+import { invalidatePositionReads } from './invalidate-positions'
 
 export function useAccounts() {
   return useQuery({
@@ -19,11 +20,18 @@ export function useAccountHealth() {
   })
 }
 
+// An account names the source of a position and, when the position has none of
+// its own, decides its portfolio. So a change of the list refreshes both.
+function invalidateAccountReads(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: ['accounts'] })
+  invalidatePositionReads(qc)
+}
+
 export function useCreateAccount() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (data: Parameters<typeof createAccount>[0]) => createAccount(data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['accounts'] }),
+    onSuccess: () => invalidateAccountReads(qc),
   })
 }
 
@@ -35,7 +43,7 @@ export function useUpdateAccount() {
       ...data
     }: { id: string } & Partial<Pick<Account, 'name' | 'description' | 'type' | 'data' | 'portfolioId' | 'capabilities'>>) =>
       updateAccount(id, data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['accounts'] }),
+    onSuccess: () => invalidateAccountReads(qc),
   })
 }
 
@@ -50,7 +58,7 @@ export function useUpdateSystemScopes() {
 }
 
 // Invalidating ['accounts'] also reaches ['accounts', 'health']: the row and
-// its badge change together.
+// its badge change together. The account keeps its positions, so no figure moves.
 export function useSetAccountDisabled() {
   const qc = useQueryClient()
   return useMutation({
@@ -63,10 +71,6 @@ export function useDeleteAccount() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, cascade }: { id: string; cascade?: boolean }) => deleteAccount(id, cascade),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['accounts'] })
-      // Cascade removes positions, so anything showing holdings is now stale.
-      qc.invalidateQueries({ queryKey: ['holdings'] })
-    },
+    onSuccess: () => invalidateAccountReads(qc),
   })
 }

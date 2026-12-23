@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Holding, Portfolio, ValuationCoverage } from '@/lib/api/backend-types'
+import type { Asset, Holding, IdentityVerdict, Portfolio, ValuationCoverage } from '@/lib/api/backend-types'
 import {
   holdingPortfolio,
   holdingStatus,
@@ -138,5 +138,21 @@ describe('portfolio kept out of totals', () => {
     expect(holdingStatus(both, undefined, undefined, false, undefined, paper)).toEqual({
       kind: 'excluded-manual',
     })
+  })
+})
+
+// The backend quarantines scam and impersonation only. A suspect asset waits for
+// a review and counts meanwhile, so an excluded holding of one was not excluded
+// by its verdict.
+describe('verdict of an excluded holding', () => {
+  const status = (identityVerdict: IdentityVerdict) =>
+    holdingStatus({ ...holding, excluded: true }, { id: 'a-1', identityVerdict } as Asset, undefined, false)
+
+  it.each(['scam', 'impersonation'] as const)('names %s as the reason', (verdict) => {
+    expect(status(verdict)).toEqual({ kind: 'excluded-verdict', verdict })
+  })
+
+  it('does not blame suspect', () => {
+    expect(status('suspect')).toEqual({ kind: 'excluded-manual' })
   })
 })

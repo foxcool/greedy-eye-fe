@@ -1,4 +1,5 @@
 import { sumQuantities, type Asset, type GetHeatmapResponse, type Holding } from '@/lib/api/backend-types'
+import { QUARANTINE_VERDICTS } from './catalogue'
 
 export interface GroupPosition {
   /** Exact decimal string in asset units; a link is 1:1, so rows add up. */
@@ -11,13 +12,6 @@ export interface GroupPosition {
   /** Assets held in the group with no usable price, each with its quantity. */
   unpriced: { assetId: string; quantity: string }[]
 }
-
-/**
- * Verdicts the backend keeps out of every total, whatever the holding's flag
- * says yet. Not `suspect`: that is a review state, and its value is in the total
- * and on the map.
- */
-const NOT_IN_TOTALS = ['scam', 'impersonation']
 
 /**
  * What the reader holds in a group of linked assets.
@@ -34,8 +28,9 @@ export function groupPosition(
   heatmap: GetHeatmapResponse | undefined
 ): GroupPosition {
   const verdicts = new Map(assets.map((a) => [a.id, a.identityVerdict ?? 'unknown']))
+  // A quarantining verdict counts before the holding's own flag catches up.
   const counted = holdings.filter(
-    (h) => !h.excluded && !NOT_IN_TOTALS.includes(verdicts.get(h.assetId) ?? 'unknown')
+    (h) => !h.excluded && !QUARANTINE_VERDICTS.has(verdicts.get(h.assetId) ?? 'unknown')
   )
 
   const sizes = new Map<string, number>()

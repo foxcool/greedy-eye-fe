@@ -21,6 +21,9 @@
 - Rules (`/rules`): lists the user's rules + Actions tab (manual buy/sell derived
   from current-vs-target deviations)
 - Prices (`/prices`): asset price table + history chart (ListPriceHistory)
+- Cash flow (`/cashflow`): income by month with gross, tax and net (GetIncomeReport),
+  spending by month (GetSpendingReport) and the runway tile. Each sum says what it
+  leaves out. The rules live in `lib/cashflow/view.ts`
 - Yields (`/yields`, widget `yields`): what DeFi pools, OFZ, corporate bonds, RUONIA
   and US Treasuries pay (GetYieldRates) and open pool events (GetYieldAlerts). An
   observation, not advice: never ordered by rate, one section per currency, and
@@ -31,7 +34,7 @@
 - Live CoinGecko prices (60s polling) with mock fallback
 - Backend mode: holdings/accounts/assets from backend API, value from CalculatePortfolioValue
 - Auth: login/register pages, auth-context, protected routes, auto-refresh on 401
-- Sidebar nav: Dashboard, Portfolios, Rules, Prices, Assets, Settings
+- Sidebar nav: Dashboard, Portfolios, Cash flow, Rules, Prices, Assets, Settings
 
 ## Technology Stack
 
@@ -90,6 +93,7 @@ src/
 │   │   │   └── [id]/components/ # holdings-manager, portfolio-settings, target-allocation-editor
 │   │   ├── rules/              # /rules page
 │   │   ├── prices/             # /prices page
+│   │   ├── cashflow/           # /cashflow page
 │   │   ├── yields/             # /yields page
 │   │   ├── settings/           # Monthly burn + PAT management + Accounts
 │   │   ├── accounts/           # redirects to /settings
@@ -101,6 +105,7 @@ src/
 │   ├── dashboard/              # Widget grid, frame, edit mode, registry
 │   ├── macro/                  # Mock-backed widgets (demo only)
 │   ├── rules/                  # Rules view + portfolio actions
+│   ├── cashflow/               # Cash flow page
 │   ├── yields/                 # Yields page, parts shared with its widget
 │   └── prices/                 # Price table + history chart
 ├── hooks/
@@ -113,6 +118,7 @@ src/
 │   ├── use-runway.ts           # Runway (AnalyticsService.GetRunway / demo data)
 │   ├── use-macro.ts            # Macro snapshot (mock)
 │   ├── use-dashboard-config.ts # Dashboard layout (SettingsService / localStorage)
+│   ├── use-cashflow.ts         # Income and spending reports (backend / demo data)
 │   ├── use-yields.ts           # Yield rates and pool events (backend / demo data)
 │   ├── use-holdings.ts  use-accounts.ts  use-assets.ts  use-prices.ts
 └── lib/

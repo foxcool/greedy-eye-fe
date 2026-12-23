@@ -13,6 +13,7 @@ test('sidebar navigates between sections', async ({ page }) => {
   const nav = page.getByRole('navigation').first()
   for (const [label, heading] of [
     ['Portfolios', 'Portfolios overview'],
+    ['Cash flow', 'Cash flow'],
     ['Prices', 'Prices'],
     ['Yields', 'Yields'],
     ['Settings', 'Settings'],

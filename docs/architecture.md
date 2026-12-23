@@ -173,6 +173,7 @@ src/
 │       ├── assets/             # catalog, verdict badges, quarantine section
 │       ├── prices/             # price table + history chart
 │       ├── yields/             # yields by currency, with pool events
+│       ├── cashflow/           # income and spending by month, runway
 │       ├── rules/              # automation rules + manual actions
 │       └── settings/           # PAT management, appearance
 │

@@ -3,6 +3,7 @@
 import { useAuth } from '@/lib/auth/auth-context'
 import { AccountList } from '../accounts/components/account-list'
 import { Appearance } from './components/appearance'
+import { MonthlyBurn } from './components/monthly-burn'
 import { PatList } from './components/pat-list'
 
 export default function SettingsPage() {
@@ -16,6 +17,8 @@ export default function SettingsPage() {
       </div>
 
       <Appearance />
+
+      <MonthlyBurn />
 
       <PatList />
 

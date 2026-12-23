@@ -11,6 +11,7 @@ import type { WidgetId, WidgetInstance } from '@/lib/config/dashboard-widgets'
 import { HeatmapWidget } from './widgets/heatmap-widget'
 import { PortfolioValueWidget } from './widgets/portfolio-value-widget'
 import { TopHoldingsWidget } from './widgets/top-holdings-widget'
+import { YieldsWidget } from './widgets/yields-widget'
 
 export interface WidgetProps {
   instance: WidgetInstance
@@ -48,6 +49,7 @@ export const WIDGET_COMPONENTS: Record<WidgetId, (props: WidgetProps) => React.R
   heatmap: HeatmapWidget,
   'top-holdings': TopHoldingsWidget,
   'interest-rates': InterestRatesWidget,
+  yields: YieldsWidget,
   markets: MarketsWidget,
   'crypto-overview': CryptoOverviewWidget,
   news: NewsWidget,

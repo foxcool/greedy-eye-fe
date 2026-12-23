@@ -50,6 +50,7 @@ const NAV_LINKS = [
   { href: '/portfolios', label: 'Portfolios' },
   { href: '/rules', label: 'Rules' },
   { href: '/prices', label: 'Prices' },
+  { href: '/yields', label: 'Yields' },
   { href: '/assets', label: 'Assets' },
   { href: '/settings', label: 'Settings' },
 ]

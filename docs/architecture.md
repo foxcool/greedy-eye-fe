@@ -172,6 +172,7 @@ src/
 │       ├── accounts/           # accounts + provider credentials form
 │       ├── assets/             # catalog, verdict badges, quarantine section
 │       ├── prices/             # price table + history chart
+│       ├── yields/             # yields by currency, with pool events
 │       ├── rules/              # automation rules + manual actions
 │       └── settings/           # PAT management, appearance
 │
@@ -181,7 +182,7 @@ src/
 │   ├── portfolio/              # value header, holdings table, allocation bars/chart/targets
 │   ├── dashboard/              # grid, widget frame, edit mode, widget registry
 │   ├── macro/                  # mock-backed widgets + widget-card (demo only)
-│   ├── prices/  rules/         # feature views
+│   ├── prices/  rules/  yields/  # feature views
 │   ├── brand/                  # greedy-eye-logo (state: idle | wander)
 │   ├── style-provider.tsx      # ledger ↔ observatory axis
 │   └── theme-toggle.tsx        # light ↔ dark axis
@@ -333,6 +334,7 @@ with exponential backoff (capped at 30s), refetch on window focus and on reconne
 | Prices, price history | 5 min | no |
 | Heatmap (portfolio, balance) | 60 s | no |
 | Macro widgets | 60 s | no |
+| Yields, pool events | 30 min | no |
 | Dashboard layout | never refetched | no |
 
 There is **no polling interval anywhere**: prices are refreshed server-side by the

@@ -43,6 +43,7 @@ const routes: Record<string, () => Promise<PageModule>> = {
   '/assets': () => import('@/app/(dashboard)/assets/page'),
   '/assets/[id]': () => import('@/app/(dashboard)/assets/[id]/page'),
   '/prices': () => import('@/app/(dashboard)/prices/page'),
+  '/cashflow': () => import('@/app/(dashboard)/cashflow/page'),
   '/yields': () => import('@/app/(dashboard)/yields/page'),
   '/rules': () => import('@/app/(dashboard)/rules/page'),
   '/settings': () => import('@/app/(dashboard)/settings/page'),

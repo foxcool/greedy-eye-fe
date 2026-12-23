@@ -94,6 +94,8 @@ src/
 - **Portfolios** (`/portfolios`, `/portfolios/[id]`) — balance heatmap across all
   portfolios; per-portfolio Overview / Holdings / Settings with editable target
   allocations and a performance treemap instead of a donut
+- **Cash flow** (`/cashflow`) — income by month with gross, tax and net, spending by
+  month, runway; every sum says what it leaves out
 - **Accounts** (`/accounts`) — wallets, exchanges, manual accounts, provider
   credentials (write-only secrets, admin-only system scopes), Sync
 - **Assets** (`/assets`) — catalog with scam-filter verdict badges and a

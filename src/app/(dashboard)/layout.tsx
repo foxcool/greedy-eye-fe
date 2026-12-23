@@ -48,6 +48,7 @@ function Header() {
 const NAV_LINKS = [
   { href: '/', label: 'Dashboard' },
   { href: '/portfolios', label: 'Portfolios' },
+  { href: '/cashflow', label: 'Cash flow' },
   { href: '/rules', label: 'Rules' },
   { href: '/prices', label: 'Prices' },
   { href: '/yields', label: 'Yields' },

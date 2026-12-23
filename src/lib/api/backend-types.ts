@@ -857,3 +857,83 @@ export interface GetYieldAlertsResponse {
   // Neither today nor yesterday is on record.
   stale?: boolean
 }
+
+// --- Cash flow (GetIncomeReport, GetSpendingReport) ---
+// Values are raw integer strings scaled by the response's valueDecimals, at the
+// price of each event's own date.
+
+export type IncomeKind =
+  | 'INCOME_KIND_UNSPECIFIED'
+  | 'INCOME_KIND_COUPON'
+  | 'INCOME_KIND_DIVIDEND'
+  | 'INCOME_KIND_INTEREST'
+  | 'INCOME_KIND_STAKING_REWARD'
+  | 'INCOME_KIND_OTHER'
+  // A tax the source names no income for, and its corrections.
+  | 'INCOME_KIND_TAX'
+
+// One month x kind x paying asset x asset paid in. net = gross - tax. On a TAX
+// row gross is zero, and tax is negative when refunds outweigh withholdings.
+export interface IncomeReportRow {
+  // First day of the month, UTC.
+  month?: string
+  incomeKind?: IncomeKind
+  assetId?: string
+  symbol?: string
+  // Scaled by `decimals`, in the asset paid in.
+  grossAmount?: string
+  taxAmount?: string
+  netAmount?: string
+  decimals?: number
+  // Of the events that had a price on their date.
+  grossValue?: string
+  taxValue?: string
+  netValue?: string
+  unvaluedEvents?: number
+  payerAssetId?: string
+  payerSymbol?: string
+}
+
+export interface GetIncomeReportResponse {
+  quoteAssetId?: string
+  valueDecimals?: number
+  rows?: IncomeReportRow[]
+  grossValue?: string
+  taxValue?: string
+  netValue?: string
+  // Events in no value; one with two unpriced assets is listed twice.
+  unvalued?: { eventId?: string; executedAt?: string; assetId?: string; symbol?: string }[]
+  // Papers that paid and are not in the catalogue. Their income is in the sums,
+  // on rows with no payer. ref is the paper's id at refSource.
+  unresolvedPayers?: { refSource?: string; ref?: string; events?: number }[]
+}
+
+// One month x category.
+export interface SpendingReportRow {
+  month?: string
+  // Outflows nobody has classified; the row names no category.
+  unclassified?: boolean
+  categoryId?: string
+  categoryName?: string
+  parentCategoryId?: string
+  // One-off spends included.
+  value?: string
+  oneOffValue?: string
+  events?: number
+  unvaluedEvents?: number
+}
+
+export interface GetSpendingReportResponse {
+  quoteAssetId?: string
+  valueDecimals?: number
+  // By month, then category; the unclassified row of a month comes last.
+  rows?: SpendingReportRow[]
+  value?: string
+  unclassifiedValue?: string
+  oneOffValue?: string
+  // priceGap: the asset has prices, only none near these dates.
+  unvalued?: (UnvaluedSpending & { priceGap?: boolean })[]
+  warnings?: string[]
+  parEvents?: number
+  parValue?: string
+}

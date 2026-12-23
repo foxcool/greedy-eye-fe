@@ -19,6 +19,10 @@ export interface PriceMapResult {
  * UUID in backend mode, the CoinGecko slug in demo mode. Per-portfolio failures
  * degrade to a partial map instead of throwing.
  *
+ * Asks for split rows: the default map folds a linked row into its canonical
+ * asset's leaf, which would leave the row without its own price here and call
+ * it unpriced.
+ *
  * Never key this map by symbol. It used to carry a second entry per node under
  * the uppercase symbol, and a lookup that missed by id fell through to it. A
  * miss by id means the backend did not price that asset, so the fallback fired
@@ -30,7 +34,7 @@ export interface PriceMapResult {
 export async function fetchPortfolioPriceMap(portfolioIds: string[]): Promise<PriceMapResult> {
   const heatmaps = await Promise.all(
     portfolioIds.map((id) =>
-      getPortfolioHeatmap(id, { window: 'HEATMAP_WINDOW_24H' }).catch((error) => {
+      getPortfolioHeatmap(id, { window: 'HEATMAP_WINDOW_24H', splitRows: true }).catch((error) => {
         console.warn(`Price map: heatmap failed for portfolio ${id}:`, error)
         return null
       })

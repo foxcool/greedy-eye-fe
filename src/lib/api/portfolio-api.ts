@@ -77,6 +77,8 @@ export interface ListHoldingsOptions {
   portfolioId?: string
   accountId?: string
   assetId?: string
+  // The whole group: this canonical asset and every row linked to it.
+  canonicalAssetId?: string
   // For readers that add holdings up across portfolios: leaves out the ones in
   // a portfolio flagged excludedFromTotals. The list is raw by default.
   omitExcludedFromTotals?: boolean
@@ -91,6 +93,7 @@ export async function listHoldings(opts: ListHoldingsOptions = {}): Promise<Hold
     if (opts.portfolioId) body['portfolioId'] = opts.portfolioId
     if (opts.accountId) body['accountId'] = opts.accountId
     if (opts.assetId) body['assetId'] = opts.assetId
+    if (opts.canonicalAssetId) body['canonicalAssetId'] = opts.canonicalAssetId
     if (opts.omitExcludedFromTotals) body['omitExcludedFromTotals'] = true
     if (pageToken) body['pageToken'] = pageToken
 

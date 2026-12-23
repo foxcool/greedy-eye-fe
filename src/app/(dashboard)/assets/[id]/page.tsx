@@ -16,6 +16,7 @@ import { VerdictBadge } from '../components/verdict-badge'
 import { HoldingsSection } from './components/holdings-section'
 import { IdentitySection } from './components/identity-section'
 import { LinksSection } from './components/links-section'
+import { RelatedSection } from './components/related-section'
 import { RiskFlagsSection } from './components/risk-flags-section'
 import { ValuationSection } from './components/valuation-section'
 import { AssetActions } from './components/asset-actions'
@@ -164,7 +165,10 @@ export default function AssetDetailPage({ params }: PageProps) {
           wallet, which is backwards. */}
       <div className="grid gap-6 md:grid-cols-2">
         <IdentitySection asset={asset} />
-        <LinksSection asset={asset} />
+        <div className="space-y-6">
+          <LinksSection asset={asset} />
+          <RelatedSection asset={asset} />
+        </div>
       </div>
 
       <ValuationSection asset={asset} />

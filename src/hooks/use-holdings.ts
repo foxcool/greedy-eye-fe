@@ -35,6 +35,8 @@ export function useUpdateHolding() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['holdings'] })
       qc.invalidateQueries({ queryKey: ['portfolio'] })
+      // The value of a linked group is read from the map.
+      qc.invalidateQueries({ queryKey: ['heatmap'] })
     },
   })
 }

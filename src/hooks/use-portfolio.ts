@@ -16,6 +16,8 @@ import {
 } from '@/lib/mocks'
 import type { PortfolioSummary, AllocationSlice, ValuationCoverage, ExcludedHoldings } from '@/lib/types/portfolio-view'
 import { listPortfolios, listHoldings, listAccounts, calculatePortfolioValue } from '@/lib/api/portfolio-api'
+import { listSharedPortfolios } from '@/lib/api/access-api'
+import { guestAccounts, inTotal, isShared, knowsMarks } from '@/lib/portfolios/access'
 import { listAssetsByIds } from '@/lib/api/assets-api'
 import { fetchPortfolioPriceMap } from '@/lib/api/price-map'
 import { buildRawHoldings } from '@/lib/api/adapters'
@@ -74,29 +76,32 @@ export function usePortfolio() {
     queryFn: async () => {
       if (USE_BACKEND_API) {
         // Fetch holdings data from backend
-        const portfolios = await listPortfolios()
+        const [own, shared] = await Promise.all([listPortfolios(), listSharedPortfolios()])
+        const portfolios = [...own, ...shared.portfolios]
 
-        if (portfolios.length === 0) {
+        if (portfolios.length === 0 && !portfolioId) {
           // No portfolios yet — return empty portfolio
           return { ...calculatePortfolio([], {}), isLivePrices: false, dataSource: 'backend' as const }
         }
 
         // When scoped, value just the one portfolio — flagged or not, on its own
-        // it is worth what it holds. Otherwise sum across the ones that count:
-        // a portfolio flagged out of totals is a model, not money.
-        const valuedPortfolios = portfolioId
-          ? portfolios.filter(p => p.id === portfolioId)
-          : portfolios.filter(p => !p.excludedFromTotals)
+        // it is worth what it holds. Otherwise sum across the ones the reader counts
+        // in their total, which the server says of each, other people's included.
+        const counted = portfolios.filter(inTotal)
+        const valuedIds = portfolioId ? [portfolioId] : counted.map(p => p.id)
+        // Account names of other people's portfolios are asked for by portfolio.
+        const guestOf = portfolios.filter(p => isShared(p) && valuedIds.includes(p.id))
 
         // Fetch all data in parallel. listHoldings is scoped by portfolioId when set;
-        // unscoped it has to be told to leave the flagged portfolios out, the
-        // backend list is raw by default.
+        // unscoped it has to be told whose set it is, the backend list is raw by
+        // default. A backend without marks knows the owner's flag alone.
+        const set = knowsMarks(portfolios) ? { inMyTotal: true } : { omitExcludedFromTotals: true }
         // Target allocations are per-portfolio, so only fetch the rule when scoped.
         const [holdings, accounts, beValues, priceResult, rules] = await Promise.all([
-          listHoldings(portfolioId ? { portfolioId } : { omitExcludedFromTotals: true }),
-          listAccounts(),
-          Promise.all(valuedPortfolios.map(p => calculatePortfolioValue(p.id, 'usd').catch(() => null))),
-          fetchPortfolioPriceMap(valuedPortfolios.map(p => p.id)),
+          listHoldings(portfolioId ? { portfolioId } : set),
+          Promise.all([listAccounts(), ...guestOf.map(async p => guestAccounts(p, await listAccounts(p.id)))]).then(lists => lists.flat()),
+          Promise.all(valuedIds.map(id => calculatePortfolioValue(id, 'usd').catch(() => null))),
+          fetchPortfolioPriceMap(valuedIds),
           portfolioId ? listRules({ portfolioId }).catch(() => []) : Promise.resolve([]),
         ])
         // Only the assets these holdings point at. This read used to be the
@@ -139,6 +144,10 @@ export function usePortfolio() {
           totalValue,
           coverage: mergeCoverage(beValues),
           excluded: mergeExcluded(beValues),
+          // A valuation that failed adds nothing, so the total has to say so.
+          notValued: valuedIds
+            .filter((_, i) => beValues[i] === null)
+            .map(id => portfolios.find(p => p.id === id)?.name ?? 'this portfolio'),
           isLivePrices: priceResult.isLive,
           dataSource: 'backend' as const,
         }

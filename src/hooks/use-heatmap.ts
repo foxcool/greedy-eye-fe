@@ -10,7 +10,10 @@
  * aggregate and grouping is a no-op (the card hides its group toggles).
  */
 
+import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { isNotFound } from '@/lib/portfolios/access'
+import { useRecheckAccess } from './use-portfolio-access'
 import { getPortfolioHeatmap, getBalanceHeatmap } from '@/lib/api/analytics-api'
 import type { GetHeatmapResponse, HeatmapGroupBy, HeatmapWindow } from '@/lib/api/backend-types'
 import { USE_BACKEND, DEMO_MODE } from '@/lib/config/data-source'
@@ -72,6 +75,12 @@ export function usePortfolioHeatmap(options: HeatmapOptions = {}): HeatmapResult
     enabled: USE_BACKEND && !!portfolioId,
     staleTime: 60 * 1000,
   })
+  const recheck = useRecheckAccess()
+  const refused = isNotFound(backendQuery.error)
+  useEffect(() => {
+    if (refused) recheck()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per refusal, not per render
+  }, [refused])
 
   const demo = useDemoHeatmap(window)
   if (!DEMO_MODE) {

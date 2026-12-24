@@ -15,7 +15,12 @@ export async function getIncomeReport(
   return apiClient.post<GetIncomeReportResponse>(RPC('GetIncomeReport'), { ...scope, from, to, quoteAssetId: 'usd' })
 }
 
-// Every account of the caller outside portfolios kept out of totals.
-export async function getSpendingReport(from: string, to: string): Promise<GetSpendingReportResponse> {
-  return apiClient.post<GetSpendingReportResponse>(RPC('GetSpendingReport'), { from, to, quoteAssetId: 'usd' })
+// What the caller counts in their runway, or one portfolio they may read.
+export async function getSpendingReport(from: string, to: string, portfolioId?: string): Promise<GetSpendingReportResponse> {
+  return apiClient.post<GetSpendingReportResponse>(RPC('GetSpendingReport'), {
+    from,
+    to,
+    quoteAssetId: 'usd',
+    ...(portfolioId ? { portfolioId } : {}),
+  })
 }

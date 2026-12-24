@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   checkAuth as apiCheckAuth,
   login as apiLogin,
@@ -9,6 +10,7 @@ import {
   register as apiRegister,
 } from "./api";
 import { setUnauthenticatedHandler } from "@/lib/api/client";
+import { forgetSession } from "@/lib/config/session-cache";
 
 interface AuthState {
   isAuthenticated: boolean;
@@ -29,10 +31,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [email, setEmail] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
-    setUnauthenticatedHandler(() => router.replace("/login"));
-  }, [router]);
+    // The session ran out: whoever signs in next may be somebody else.
+    setUnauthenticatedHandler(() => {
+      forgetSession(queryClient);
+      setIsAuthenticated(false);
+      setEmail(null);
+      setIsAdmin(false);
+      router.replace("/login");
+    });
+  }, [router, queryClient]);
 
   useEffect(() => {
     apiCheckAuth().then(({ authenticated, email: verifiedEmail, roles }) => {
@@ -50,6 +60,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error((body as { message?: string }).message || "Invalid credentials");
     }
     const body = await res.json().catch(() => ({}));
+    // Here as well as on the way out: a session can also end in another tab.
+    forgetSession(queryClient);
+    setIsAdmin(false);
     setEmail((body as { email?: string }).email || userEmail);
     setIsAuthenticated(true);
     // Roles come from Verify, not the login response.
@@ -63,12 +76,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error((body as { message?: string }).message || "Registration failed");
     }
     const body = await res.json().catch(() => ({}));
+    forgetSession(queryClient);
+    setIsAdmin(false);
     setEmail((body as { email?: string }).email || userEmail);
     setIsAuthenticated(true);
   }
 
   async function logout() {
     await apiLogout();
+    forgetSession(queryClient);
     setIsAuthenticated(false);
     setEmail(null);
     setIsAdmin(false);

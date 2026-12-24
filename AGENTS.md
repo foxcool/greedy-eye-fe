@@ -15,6 +15,14 @@
   news) are mock-backed and offered in demo mode only
 - Portfolios: `/portfolios` aggregate overview + list; `/portfolios/[id]` with
   Overview / Holdings / Settings tabs, scoped via PortfolioScopeProvider
+- Access to a portfolio: its owner lets others view or edit it by a one-time code
+  (`components/access/`, `lib/api/access-api.ts`). Two personal marks say where a
+  portfolio counts: in my total, in my runway. The server decides the set; readers
+  take it from `marks` through `lib/portfolios/access.ts` and never from
+  `excludedFromTotals`, which is the fallback for a backend without marks (v0.37.0)
+- The query cache belongs to one person: `lib/config/session-cache.ts` clears it on
+  sign-in, sign-out and expiry, and drops every figure over a portfolio that is no
+  longer open to the reader
 - Target allocations: per-asset target % persisted in an AutomationService rule
   (rule_type `target_allocation`, configuration.targets keyed by asset UUID);
   edited in the portfolio Settings tab; drives Target-vs-Current display
@@ -104,13 +112,15 @@ src/
 │   ├── portfolio/              # Summary card, holdings table, allocation bars/chart/targets
 │   ├── dashboard/              # Widget grid, frame, edit mode, registry
 │   ├── macro/                  # Mock-backed widgets (demo only)
+│   ├── access/                 # People, codes, marks, what a guest sees
 │   ├── rules/                  # Rules view + portfolio actions
 │   ├── cashflow/               # Cash flow page
 │   ├── yields/                 # Yields page, parts shared with its widget
 │   └── prices/                 # Price table + history chart
 ├── hooks/
 │   ├── use-portfolio.ts        # Dashboard/portfolio data (backend/coingecko/mock); targets from rule when scoped
-│   ├── use-portfolios.ts       # Portfolio CRUD hooks
+│   ├── use-portfolios.ts       # Portfolio CRUD hooks (the reader's own)
+│   ├── use-portfolio-access.ts # Own and shared portfolios, marks, people, codes
 │   ├── use-rules.ts            # Rules + target-allocation save/delete
 │   ├── use-pats.ts             # psina PAT management
 │   ├── use-price-history.ts    # Price history for /prices

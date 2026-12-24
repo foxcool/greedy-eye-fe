@@ -6,7 +6,7 @@ import { invalidatePositionReads } from './invalidate-positions'
 export function useAccounts() {
   return useQuery({
     queryKey: ['accounts'],
-    queryFn: listAccounts,
+    queryFn: () => listAccounts(),
   })
 }
 

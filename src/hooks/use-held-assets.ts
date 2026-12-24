@@ -1,8 +1,6 @@
 'use client'
 
 import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { listHoldings } from '@/lib/api/portfolio-api'
 import {
   holdingToDecimal,
   type Account,
@@ -11,12 +9,11 @@ import {
   type Portfolio,
 } from '@/lib/api/backend-types'
 import { holdingPortfolio } from '@/lib/assets/valuation-status'
-import { USE_BACKEND } from '@/lib/config/data-source'
 import type { PortfolioHolding } from '@/lib/types/portfolio-view'
-import { useAccounts } from './use-accounts'
 import { useAssetsByIds } from './use-assets'
+import { useInventory } from './use-inventory'
 import { usePortfolio } from './use-portfolio'
-import { usePortfolios } from './use-portfolios'
+import { inTotal } from '@/lib/portfolios/access'
 
 /**
  * Whether an asset's positions count toward the total.
@@ -109,7 +106,7 @@ export function aggregateHeld(
     row.positions++
     const portfolio = holdingPortfolio(h, accountById, portfolioById)
     if (h.excluded) row.excludedPositions++
-    else if (portfolio?.excludedFromTotals) {
+    else if (portfolio && !inTotal(portfolio)) {
       row.outOfTotalsPositions++
       if (!row.outOfTotalsPortfolios.includes(portfolio.name)) {
         row.outOfTotalsPortfolios.push(portfolio.name)
@@ -151,47 +148,28 @@ export function aggregateHeld(
  * back from the raw holdings list, without a value.
  */
 export function useHeldAssets() {
-  const accountsQuery = useAccounts()
-  const holdingsQuery = useQuery({
-    // Under ['holdings'] so every holding mutation that invalidates that prefix
-    // refreshes this list too.
-    queryKey: ['holdings', 'all'],
-    queryFn: () => listHoldings(),
-    enabled: USE_BACKEND,
-  })
+  const inventory = useInventory()
+  const { holdings, accounts, portfolios, complete } = inventory
   // The assets the reader holds and nothing else; the catalogue is searched,
   // never loaded (personal-1asm).
-  const assetsQuery = useAssetsByIds(holdingsQuery.data?.map((h) => h.assetId))
+  const assetsQuery = useAssetsByIds(holdings?.map((h) => h.assetId))
   const summaryQuery = usePortfolio()
-  // The list stays raw on purpose (an inventory, not a sum), so it has to know
-  // which positions the summary's values leave out by portfolio.
-  const portfoliosQuery = usePortfolios()
 
   const data = useMemo<HeldAsset[] | undefined>(() => {
-    if (!holdingsQuery.data || !assetsQuery.data || !accountsQuery.data || !portfoliosQuery.data) {
-      return undefined
-    }
-    return aggregateHeld(
-      holdingsQuery.data,
-      assetsQuery.data,
-      accountsQuery.data,
-      portfoliosQuery.data,
-      summaryQuery.data?.holdings ?? []
-    )
-  }, [holdingsQuery.data, assetsQuery.data, accountsQuery.data, portfoliosQuery.data, summaryQuery.data])
+    if (!complete || !holdings || !assetsQuery.data || !accounts || !portfolios) return undefined
+    return aggregateHeld(holdings, assetsQuery.data, accounts, portfolios, summaryQuery.data?.holdings ?? [])
+  }, [complete, holdings, accounts, portfolios, assetsQuery.data, summaryQuery.data])
 
   return {
     data,
     assets: assetsQuery.data,
     /** Backend total, the number the portfolio pages lead with. */
     totalValue: summaryQuery.data?.totalValue,
-    isLoading:
-      assetsQuery.isLoading ||
-      accountsQuery.isLoading ||
-      holdingsQuery.isLoading ||
-      portfoliosQuery.isLoading,
+    /** Portfolios missing from that total. */
+    notValued: summaryQuery.data?.notValued,
+    isLoading: assetsQuery.isLoading || (!complete && !inventory.error),
     /** Values arrive later than the list; the list renders without them. */
     isValuing: summaryQuery.isLoading,
-    error: assetsQuery.error ?? accountsQuery.error ?? holdingsQuery.error ?? portfoliosQuery.error,
+    error: assetsQuery.error ?? inventory.error,
   }
 }

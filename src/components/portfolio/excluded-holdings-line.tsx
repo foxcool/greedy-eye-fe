@@ -27,3 +27,13 @@ export function ExcludedHoldingsLine({ excluded }: { excluded?: ExcludedHoldings
     </p>
   )
 }
+
+/** Said under a total that is short of whole portfolios: their valuation failed. */
+export function NotValuedLine({ names }: { names?: string[] }) {
+  if (!names?.length) return null
+  return (
+    <p role="alert" className="mt-1 text-xs text-ge-attention">
+      Incomplete: the value of {names.map((n) => `“${n}”`).join(', ')} could not be read.
+    </p>
+  )
+}

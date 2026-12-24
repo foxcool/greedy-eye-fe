@@ -94,6 +94,8 @@ src/
 - **Portfolios** (`/portfolios`, `/portfolios/[id]`) — balance heatmap across all
   portfolios; per-portfolio Overview / Holdings / Settings with editable target
   allocations and a performance treemap instead of a donut
+- **Shared portfolios** — let another person view or edit a portfolio by a one-time
+  code; each person marks what counts in their own total and runway
 - **Cash flow** (`/cashflow`) — income by month with gross, tax and net, spending by
   month, runway; every sum says what it leaves out
 - **Accounts** (`/accounts`) — wallets, exchanges, manual accounts, provider

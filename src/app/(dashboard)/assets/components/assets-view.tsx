@@ -26,7 +26,7 @@ function isTab(v: string | null): v is Tab {
 /**
  * /assets as three questions instead of one table.
  *
- * Mine — what do I hold and what is it worth. Review — which of my positions did
+ * Holdings — what do I hold and what is it worth. Review — which of my positions did
  * the scorer flag, and was it right. Catalog — find any asset
  * by name or contract. The old page answered only the third, and led with 1495
  * quarantine rows of which a few hundred touched the reader's money.
@@ -53,7 +53,7 @@ export function AssetsView() {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
   }
 
-  const { data: held, totalValue, isLoading, isValuing, error } = useHeldAssets()
+  const { data: held, totalValue, notValued, isLoading, isValuing, error } = useHeldAssets()
   const { isAdmin } = useAuth()
   const create = useCreateAsset()
   const [createOpen, setCreateOpen] = useState(false)
@@ -88,6 +88,7 @@ export function AssetsView() {
             <p className="text-sm text-muted-foreground tabular-nums">
               {counts.mine} held
               {totalValue !== undefined && <> · {formatCurrency(totalValue)} in total</>}
+              {!!notValued?.length && <> (incomplete)</>}
               {counts.unpriced > 0 && <> · {counts.unpriced} unpriced</>}
               {counts.review > 0 && (
                 <>
@@ -123,7 +124,7 @@ export function AssetsView() {
         <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === 'mine' ? undefined : v })}>
           <TabsList>
             <TabsTrigger value="mine">
-              Mine <span className="ml-1.5 tabular-nums opacity-60">{counts.mine}</span>
+              Holdings <span className="ml-1.5 tabular-nums opacity-60">{counts.mine}</span>
             </TabsTrigger>
             <TabsTrigger value="review">
               Review

@@ -69,6 +69,8 @@ export interface PortfolioSummary {
   coverage?: ValuationCoverage
   /** Summed over the same portfolios as totalValue; absent in demo mode. */
   excluded?: ExcludedHoldings
+  /** Names of portfolios whose valuation failed: the total is without them. */
+  notValued?: string[]
   allocations: TargetAllocation[]
   lastUpdated: Date
   isLivePrices?: boolean          // true if prices from live API

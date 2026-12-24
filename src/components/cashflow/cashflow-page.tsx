@@ -6,10 +6,13 @@ import { RunwayCard } from '@/components/dashboard/widgets/runway-widget'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { LostMarks } from '@/components/access/lost-marks'
+import { useBurn } from '@/hooks/use-burn'
 import { useIncome, useSpending } from '@/hooks/use-cashflow'
 import { useRunway } from '@/hooks/use-runway'
 import { calendarPeriod, customPeriod, type Period, type PeriodUnit } from '@/lib/cashflow/period'
-import { income, spending, spendingDoubts, spendingGaps, unreadIncome } from '@/lib/cashflow/view'
+import { income, spending, spendingDoubts, spendingGaps, transferLines, unreadIncome } from '@/lib/cashflow/view'
+import { inRunway, isShared, portfolioRefusal, sharedBy } from '@/lib/portfolios/access'
 import { DEMO_MODE } from '@/lib/config/data-source'
 import { IncomeSection, IncomeTile } from './income'
 import { SpendingSection, SpendingTile } from './spending'
@@ -32,13 +35,25 @@ export function CashflowPage() {
   const portfolioId = portfolio === ALL ? undefined : portfolio
 
   const incoming = useIncome(portfolioId, period)
-  const outgoing = useSpending(period)
+  // A backend without marks cannot tell the spending of one portfolio; it would
+  // answer for all of them under this portfolio's name.
+  const spendingOf = incoming.marksKnown ? portfolioId : undefined
+  const outgoing = useSpending(spendingOf, period, incoming.loaded)
   const runway = useRunway()
+  const portfolioBurn = useBurn(spendingOf, spendingOf !== undefined)
+  const burn = spendingOf ? portfolioBurn.data : runway.data?.burn
+  const chosen = incoming.portfolios.find((p) => p.id === portfolioId)
+  // Chosen and closed since: whose it was is known no more, and nobody's health
+  // answers for it.
+  const closed = portfolioId !== undefined && incoming.loaded && !chosen
+  const foreign = closed || (chosen !== undefined && isShared(chosen))
+  const foreignInAll = !portfolioId && incoming.portfolios.some((p) => isShared(p) && inRunway(p))
 
   const earned = incoming.reports && income(incoming.reports)
   const spent = outgoing.data && spending(outgoing.data)
+  // The health of accounts is their owner's to see.
   const unread =
-    incoming.health && unreadIncome(portfolioId, incoming.portfolios, incoming.accounts, incoming.health)
+    !foreign && incoming.health && unreadIncome(portfolioId, incoming.portfolios, incoming.accounts, incoming.health)
 
   return (
     <div className="space-y-6">
@@ -52,6 +67,8 @@ export function CashflowPage() {
         </p>
       </div>
 
+      {!DEMO_MODE && <LostMarks of={['runway']} />}
+
       <div className="flex flex-wrap items-center gap-2">
         {!DEMO_MODE && (
           <Select value={portfolio} onValueChange={setPortfolio}>
@@ -59,10 +76,11 @@ export function CashflowPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All portfolios</SelectItem>
+              <SelectItem value={ALL}>{incoming.marksKnown ? 'All in my runway' : 'All portfolios'}</SelectItem>
+              {closed && <SelectItem value={portfolio}>No longer open to you</SelectItem>}
               {incoming.portfolios.map((p) => (
                 <SelectItem key={p.id} value={p.id}>
-                  {p.name}
+                  {isShared(p) ? `${p.name} · ${sharedBy(p)}` : p.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -75,23 +93,32 @@ export function CashflowPage() {
       <div className="grid items-start gap-6 xl:grid-cols-[2fr_1fr]">
         <div className="min-w-0 space-y-6">
           <div className="grid gap-4 sm:grid-cols-2">
-            <IncomeTile period={period.label} data={earned} unread={unread?.length} error={incoming.error?.message} />
-            <SpendingTile period={period.label} data={spent} error={outgoing.error?.message} />
+            <IncomeTile period={period.label} data={earned} unread={unread ? unread.length : undefined} error={refusal(incoming.error, portfolioId)} />
+            <SpendingTile period={period.label} data={spent} error={refusal(outgoing.error, spendingOf)} />
           </div>
           <IncomeSection
             period={period.label}
             data={earned}
-            unread={unread}
-            unreadError={incoming.healthError}
-            error={incoming.error?.message}
+            unread={unread || undefined}
+            unreadError={foreign ? undefined : incoming.healthError}
+            foreign={foreign ? 'all' : foreignInAll ? 'part' : undefined}
+            error={refusal(incoming.error, portfolioId)}
           />
           <SpendingSection
             period={period.label}
             data={spent}
-            gaps={outgoing.data && spendingGaps(outgoing.data, runway.data?.burn)}
+            whose={
+              spendingOf
+                ? 'Of this portfolio alone, the same for everybody who may see it.'
+                : incoming.marksKnown
+                  ? 'Of the portfolios you count in your runway and your accounts outside any.'
+                  : 'All your accounts outside portfolios kept out of totals: spending belongs to no portfolio.'
+            }
+            transfers={outgoing.data && transferLines(outgoing.data.transfersToOthers, outgoing.data.valueDecimals)}
+            gaps={outgoing.data && spendingGaps(outgoing.data, burn)}
             doubts={outgoing.data && spendingDoubts(outgoing.data)}
-            unreadKnown={runway.data?.burn !== undefined}
-            error={outgoing.error?.message}
+            unreadKnown={burn !== undefined}
+            error={refusal(outgoing.error, spendingOf)}
           />
         </div>
         {/* The card fills its parent; without one of its own it would run down the whole column. */}
@@ -102,6 +129,9 @@ export function CashflowPage() {
     </div>
   )
 }
+
+const refusal = (error: Error | null | undefined, portfolioId: string | undefined) =>
+  error ? (portfolioId ? portfolioRefusal(error) : error.message) : undefined
 
 function PeriodPicker({ period, onChange }: { period: Period; onChange: (p: Period) => void }) {
   const [unit, setUnit] = useState<PeriodUnit>('year')

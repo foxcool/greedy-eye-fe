@@ -1,0 +1,555 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import PortfolioDetailPage from '@/app/(dashboard)/portfolios/[id]/page'
+import { PortfolioList } from '@/app/(dashboard)/portfolios/components/portfolio-list'
+import { CashflowPage } from '@/components/cashflow/cashflow-page'
+import { DashboardView } from '@/components/dashboard/dashboard-view'
+import { AssetsView } from '@/app/(dashboard)/assets/components/assets-view'
+import { HoldingsSection } from '@/app/(dashboard)/assets/[id]/components/holdings-section'
+import { PricesView } from '@/components/prices/prices-view'
+import { BalanceHeatmap } from '@/components/heatmap/balance-heatmap'
+import { PortfolioValueHeader } from '@/components/portfolio/portfolio-value-header'
+import type { Asset, Portfolio } from '@/lib/api/backend-types'
+import { EnterCodeButton } from './enter-code'
+import { LostMarks } from './lost-marks'
+
+vi.mock('@/lib/config/data-source', () => ({ DEMO_MODE: false, USE_BACKEND: true }))
+const replace = vi.fn()
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, push: vi.fn() }), usePathname: () => '/assets', useSearchParams: () => new URLSearchParams() }))
+vi.mock('@/lib/auth/auth-context', () => ({ useAuth: () => ({ isAdmin: false }) }))
+
+// Invented people, portfolios and figures.
+const VIEW = 'PORTFOLIO_ACCESS_LEVEL_VIEW'
+const EDIT = 'PORTFOLIO_ACCESS_LEVEL_EDIT'
+const base = { userId: 'me', createdAt: '2026-01-01T00:00:00Z', updatedAt: '' }
+const main: Portfolio = { ...base, id: 'main', name: 'Main', marks: { inTotal: true, inRunway: true } }
+const paper: Portfolio = { ...base, id: 'paper', name: 'Paper', excludedFromTotals: true, marks: {} }
+const fund: Portfolio = {
+  ...base, id: 'fund', userId: 'ann', name: 'Trip fund', access: VIEW, ownerName: 'Ann Demo', marks: { inRunway: true },
+}
+
+let own: Portfolio[]
+let shared: Portfolio[]
+let answers: Record<string, unknown>
+/** Units of the one invented asset, by portfolio; 'own' is what no portfolio is named for. */
+let held: Record<string, number>
+let sent: { method: string; body: Record<string, unknown> }[]
+class Refusal {
+  constructor(readonly status: number, readonly body: object) {}
+}
+const NOT_FOUND = new Refusal(404, { code: 'not_found', message: 'portfolio not found' })
+const NO_ROUTE = new Refusal(404, {})
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn()
+  replace.mockReset()
+  own = [main, paper]
+  shared = [fund]
+  held = {}
+  answers = {}
+  sent = []
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const method = String(input).split('/').pop()!
+    const body = JSON.parse(String(init?.body ?? '{}'))
+    sent.push({ method, body })
+    const fixed: Record<string, unknown> = {
+      ListPortfolios: { portfolios: body.sharedWithMe ? shared : own, ...(body.sharedWithMe ? (answers.lost as object) : {}) },
+      GetPortfolio: { ...[...own, ...shared].find((p) => p.id === body.id), marks: undefined },
+      CalculatePortfolioValue: { totalValueAmount: { main: '10000', paper: '700', fund: '50000' }[body.portfolioId as string], decimals: 2 },
+      ListAccounts: { accounts: [{ id: `acc-${body.portfolioId ?? 'own'}`, name: 'Demo wallet', type: 'ACCOUNT_TYPE_WALLET' }] },
+      ListPortfolioAccess: {},
+      ListHoldings: { holdings: holdingsFor(body) },
+      ListAssets: { assets: [{ id: 'coin', symbol: 'COIN', name: 'Demo coin' }] },
+      GetHeatmap: { nodes: [{ id: 'n', label: 'COIN', assetId: 'coin', size: 10, price: 5, colorValue: 1 }], quoteAssetId: 'usd' },
+    }
+    const given = answers[method]
+    const answer = typeof given === 'function' ? (given(body) ?? fixed[method]) : method in answers ? given : (fixed[method] ?? {})
+    if (answer instanceof Refusal) return new Response(JSON.stringify(answer.body), { status: answer.status })
+    return new Response(JSON.stringify(answer))
+  })
+})
+
+// Own positions without a portfolio named; of the total, the marked ones too.
+function holdingsFor(body: Record<string, unknown>) {
+  const inTotal = [...own, ...shared].filter((p) => p.marks?.inTotal).map((p) => p.id)
+  const from = body.portfolioId ? [String(body.portfolioId)] : body.inMyTotal ? ['own', ...inTotal] : ['own']
+  return from.filter((id) => held[id]).map((id) => ({
+    id: `h-${id}`, amount: String(held[id]), decimals: 0, assetId: 'coin', accountId: id === 'own' ? 'acc-own' : `acc-${id}`,
+    ...(id === 'own' ? {} : { portfolioId: id }),
+  }))
+}
+
+let client: QueryClient
+function show(ui: React.ReactNode) {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })
+  render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
+/** What coming back to the tab does once the list, and only the list, has gone stale. */
+const rereadList = () => act(async () => { await client.refetchQueries({ queryKey: ['portfolios', 'shared'] }) })
+const showPage = async (id: string) => {
+  const params = Object.assign(Promise.resolve({ id }), { status: 'fulfilled', value: { id } })
+  await act(async () => show(<PortfolioDetailPage params={params} />))
+}
+const requests = (method: string) => sent.filter((s) => s.method === method).map((s) => s.body)
+const click = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }))
+const openTab = async (name: string) => userEvent.click(await screen.findByRole('tab', { name }))
+async function choose(label: string, option: string) {
+  screen.getByRole('combobox', { name: label }).focus()
+  await userEvent.keyboard('{Enter}')
+  await userEvent.click(await screen.findByRole('option', { name: option }))
+}
+
+describe('the list of portfolios', () => {
+  it('names the owner and the level of somebody else\'s portfolio and offers no edit on it', async () => {
+    show(<PortfolioList />)
+    const row = within((await screen.findByText('Trip fund')).closest('tr')!)
+    expect(row.getByText('Shared by Ann Demo')).toBeInTheDocument()
+    expect(row.getByText('Can view')).toBeInTheDocument()
+    expect(row.queryByRole('button', { name: 'Edit' })).toBeNull()
+    expect(within(screen.getByText('Main').closest('tr')!).getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+  })
+
+  it('still says it is shared when the backend does not name the owner', async () => {
+    shared = [{ ...fund, ownerName: undefined }]
+    show(<PortfolioList />)
+    expect(await screen.findByText('Shared with you')).toBeInTheDocument()
+  })
+
+  it('sets one mark and leaves the other alone', async () => {
+    show(<PortfolioList />)
+    expect(await screen.findByRole('checkbox', { name: 'In my runway: Trip fund' })).toBeChecked()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'In my total: Trip fund' }))
+    await waitFor(() => expect(requests('SetPortfolioMarks')).toEqual([{ portfolioId: 'fund', inTotal: true }]))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'In my runway: Main' }))
+    // false has to be named, or nothing changes.
+    await waitFor(() => expect(requests('SetPortfolioMarks')[1]).toEqual({ portfolioId: 'main', inRunway: false }))
+  })
+
+  it('does not list the caller\'s own portfolios twice on a backend that ignores the question', async () => {
+    own = shared = [{ ...main, marks: undefined }, { ...paper, marks: undefined }]
+    show(<PortfolioList />)
+    expect(await screen.findAllByText('Main')).toHaveLength(1)
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.getByText('not in totals')).toBeInTheDocument()
+  })
+})
+
+describe('the total', () => {
+  it('is over the portfolios the server says count, somebody else\'s included', async () => {
+    own = [main, { ...paper, marks: { inTotal: true } }]
+    shared = [{ ...fund, marks: { inTotal: true } }]
+    show(<PortfolioValueHeader />)
+    expect(await screen.findByText('$607')).toBeInTheDocument()
+    // Not with the owner's flag: it would leave out what was marked in spite of it.
+    expect(requests('ListHoldings')).toEqual([{ pageSize: 500, inMyTotal: true }])
+    expect(requests('ListAccounts')).toContainEqual({ pageSize: 500, portfolioId: 'fund' })
+  })
+
+  it('and the map are read again once a mark is set', async () => {
+    show(
+      <>
+        <BalanceHeatmap />
+        <PortfolioValueHeader />
+        <PortfolioList />
+      </>
+    )
+    expect(await screen.findByText('$100')).toBeInTheDocument()
+    const maps = () => requests('GetHeatmap').filter((r) => r.scope === 'HEATMAP_SCOPE_BALANCE').length
+    await waitFor(() => expect(maps()).toBe(1))
+    answers.SetPortfolioMarks = () => { shared = [{ ...fund, marks: { inTotal: true, inRunway: true } }]; return {} }
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'In my total: Trip fund' }))
+    expect(await screen.findByText('$600')).toBeInTheDocument()
+    expect(maps()).toBeGreaterThan(1)
+  })
+
+  it('says it is short of a portfolio whose valuation failed', async () => {
+    shared = [{ ...fund, marks: { inTotal: true } }]
+    answers.CalculatePortfolioValue = (b: { portfolioId: string }) => (b.portfolioId === 'fund' ? new Refusal(500, {}) : undefined)
+    show(<PortfolioValueHeader />)
+    expect(await screen.findByText('$100')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Incomplete: the value of “Trip fund” could not be read.')
+  })
+
+  it('drops the money of a portfolio at once when it is closed to the reader', async () => {
+    shared = [{ ...fund, marks: { inTotal: true } }]
+    show(
+      <>
+        <LostMarks of={['total']} />
+        <PortfolioValueHeader />
+      </>
+    )
+    expect(await screen.findByText('$600')).toBeInTheDocument()
+    client.setQueryData(['rules', 'fund'], [{ id: 'r' }])
+
+    shared = []
+    answers.lost = { lostFromTotal: ['fund'] }
+    // The new total is slow: the old one must not stand under the notice meanwhile.
+    let release = () => {}
+    const slow = new Promise<void>((r) => (release = r))
+    const plain = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/CalculatePortfolioValue')) await slow
+      return plain(input, init)
+    })
+    await rereadList()
+    expect(await screen.findByText(/no longer open to you/)).toBeInTheDocument()
+    expect(screen.queryByText('$600')).toBeNull()
+    expect(client.getQueryData(['rules', 'fund'])).toBeUndefined()
+    release()
+    expect(await screen.findByText('$100')).toBeInTheDocument()
+  })
+
+  it('leaves out what is not marked', async () => {
+    show(<PortfolioValueHeader />)
+    expect(await screen.findByText('$100')).toBeInTheDocument()
+    expect(requests('CalculatePortfolioValue').map((r) => r.portfolioId)).toEqual(['main'])
+  })
+})
+
+describe('the owner\'s settings', () => {
+  const section = async () => within(await screen.findByRole('region', { name: 'People with access' }))
+  beforeEach(() => {
+    answers.ListPortfolioAccess = { guests: [{ userId: 'bob', name: 'Bob Demo', level: VIEW, acceptedAt: '2026-02-01T00:00:00Z' }] }
+  })
+
+  it('shows a new code once, with its level and its 48 hours', async () => {
+    answers.CreatePortfolioInvitation = { code: 'DEMOCODE', expiresAt: '2026-03-03T10:00:00Z' }
+    await showPage('main')
+    await openTab('Settings')
+    await section()
+    await choose('Access the code gives', 'Can edit')
+    await click('Create a code')
+    expect(await screen.findByText('DEMOCODE')).toBeInTheDocument()
+    expect(screen.getByText(/shown once/)).toBeInTheDocument()
+    expect(screen.getByText(/within 48 hours/)).toBeInTheDocument()
+    expect(requests('CreatePortfolioInvitation')).toEqual([{ portfolioId: 'main', level: EDIT }])
+    await click('Done')
+    expect(screen.queryByText('DEMOCODE')).toBeNull()
+  })
+
+  it('names an open code and withdraws it', async () => {
+    answers.ListPortfolioAccess = { invitationExpiresAt: '2026-03-03T10:00:00Z', invitationLevel: VIEW }
+    await showPage('main')
+    await openTab('Settings')
+    expect(await screen.findByText(/A code is open: can view, until/)).toBeInTheDocument()
+    await click('Withdraw the code')
+    await waitFor(() => expect(requests('WithdrawPortfolioInvitation')).toEqual([{ portfolioId: 'main' }]))
+  })
+
+  it('changes a level, and removes a person only after a confirmation', async () => {
+    await showPage('main')
+    await openTab('Settings')
+    await section()
+    await choose('Access of Bob Demo', 'Can edit')
+    await waitFor(() => expect(requests('SetPortfolioAccessLevel')).toEqual([{ portfolioId: 'main', userId: 'bob', level: EDIT }]))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled())
+    await click('Remove')
+    expect(requests('RevokePortfolioAccess')).toEqual([])
+    await click('Confirm remove')
+    await waitFor(() => expect(requests('RevokePortfolioAccess')).toEqual([{ portfolioId: 'main', userId: 'bob' }]))
+  })
+
+  it('shows the refusal of a code in the words of the backend', async () => {
+    answers.CreatePortfolioInvitation = new Refusal(400, { code: 'failed_precondition', message: 'account Demo wallet is split' })
+    await showPage('main')
+    await openTab('Settings')
+    await section()
+    await click('Create a code')
+    expect(await screen.findByText('No code was created: account Demo wallet is split')).toBeInTheDocument()
+  })
+
+  it('has the two marks instead of the old switch', async () => {
+    await showPage('main')
+    await openTab('Settings')
+    expect(await screen.findByRole('checkbox', { name: 'In my total' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /Keep out of/ })).toBeNull()
+  })
+
+  it('keeps the old switch and shows no people on a backend without access', async () => {
+    own = [{ ...main, marks: undefined }]
+    shared = own
+    answers.ListPortfolioAccess = NO_ROUTE
+    await showPage('main')
+    await openTab('Settings')
+    expect(await screen.findByRole('checkbox', { name: /Keep out of/ })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('People with access')).toBeNull())
+  })
+})
+
+describe('entering a code', () => {
+  const preview = { portfolioName: 'Trip fund', ownerName: 'Ann Demo', level: VIEW, adminNotice: 'An administrator sees everything.' }
+  const enter = async () => {
+    show(<EnterCodeButton />)
+    await click('Enter a code')
+    await userEvent.type(screen.getByLabelText('Code'), ' demo code ')
+    await click('See what it opens')
+  }
+
+  it('shows whose portfolio it is and the notice, and opens it only once that is acknowledged', async () => {
+    answers.PreviewPortfolioInvitation = preview
+    answers.AcceptPortfolioInvitation = { ...fund, marks: undefined }
+    await enter()
+    expect(await screen.findByText('Ann Demo')).toBeInTheDocument()
+    expect(screen.getByText(/^Can view\./)).toBeInTheDocument()
+    expect(screen.getByText('An administrator sees everything.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open the portfolio' })).toBeDisabled()
+    expect(requests('AcceptPortfolioInvitation')).toEqual([])
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'I have read this' }))
+    await click('Open the portfolio')
+    expect(await screen.findByText(/It counts in none of your figures until you say so/)).toBeInTheDocument()
+    expect(requests('AcceptPortfolioInvitation')).toEqual([{ code: 'demo code', adminAccessAcknowledged: true }])
+    expect(await screen.findByRole('checkbox', { name: 'In my total' })).toBeInTheDocument()
+  })
+
+  it.each([
+    [new Refusal(404, { code: 'not_found', message: 'x' }), /This code does not work/],
+    [new Refusal(429, { code: 'resource_exhausted', message: 'too many wrong codes' }), /too many wrong codes/],
+    [NO_ROUTE, /This version of the backend has no access codes/],
+  ])('says why a code is refused (%#)', async (answer, words) => {
+    answers.PreviewPortfolioInvitation = answer
+    await enter()
+    expect(await screen.findByRole('alert')).toHaveTextContent(words)
+  })
+
+  it('on the dashboard stays through the acceptance, up to the marks', async () => {
+    own = shared = []
+    answers.PreviewPortfolioInvitation = preview
+    answers.AcceptPortfolioInvitation = () => { shared = [{ ...fund, marks: {} }]; return fund }
+    show(<DashboardView />)
+    const form = within(await screen.findByRole('region', { name: 'Open a shared portfolio' }))
+    await userEvent.type(form.getByLabelText('Code'), 'demo')
+    await userEvent.click(form.getByRole('button', { name: 'See what it opens' }))
+    await userEvent.click(await form.findByRole('checkbox', { name: 'I have read this' }))
+    await userEvent.click(form.getByRole('button', { name: 'Open the portfolio' }))
+    expect(await screen.findByText(/“Trip fund” is open to you/)).toBeInTheDocument()
+    expect(await form.findByRole('checkbox', { name: 'In my total' })).toBeInTheDocument()
+    expect(screen.queryByText(/You have no portfolio yet/)).toBeNull()
+    await userEvent.click(form.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('region', { name: 'Open a shared portfolio' })).toBeNull()
+  })
+
+  it('leaves no code behind once its screen is closed', async () => {
+    answers.PreviewPortfolioInvitation = preview
+    await enter()
+    await screen.findByText('Ann Demo')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(client.getMutationCache().getAll()).toEqual([]))
+  })
+
+  it.each([[true], [false]])('is offered on the dashboard only to a person with no portfolio (%s)', async (none) => {
+    if (none) own = shared = []
+    show(<DashboardView />)
+    await waitFor(() => expect(requests('ListPortfolios').length).toBeGreaterThan(1))
+    if (none) expect(await screen.findByRole('region', { name: 'Open a shared portfolio' })).toBeInTheDocument()
+    else {
+      await screen.findAllByText('$100')
+      expect(screen.queryByRole('region', { name: 'Open a shared portfolio' })).toBeNull()
+    }
+  })
+})
+
+describe('somebody else\'s portfolio', () => {
+  it('gives a viewer nothing to edit', async () => {
+    await showPage('fund')
+    expect(await screen.findByText('Shared by Ann Demo')).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Holdings' })).toBeNull()
+    await openTab('Settings')
+    expect(await screen.findByRole('checkbox', { name: 'In my runway' })).toBeChecked()
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Give up access'])
+    expect(requests('ListPortfolioAccess')).toEqual([])
+  })
+
+  it('gives an editor the target shares, written under the two fields a guest may name', async () => {
+    shared = [{ ...fund, access: EDIT }]
+    answers.ListRules = { rules: [{ id: 'r', name: 'Targets', ruleType: 'target_allocation', portfolioId: 'fund', configuration: { targets: { a: 5 } } }] }
+    await showPage('fund')
+    await openTab('Settings')
+    await userEvent.click(await screen.findByRole('button', { name: 'Save targets' }))
+    await waitFor(() => expect(requests('UpdateRule')).toHaveLength(1))
+    expect(requests('UpdateRule')[0].updateMask).toBe('name,configuration')
+    expect(screen.queryByRole('button', { name: /Edit details|Delete portfolio|Create a code/ })).toBeNull()
+  })
+
+  it('says what happened when the access was withdrawn meanwhile', async () => {
+    shared = [{ ...fund, access: EDIT }]
+    await showPage('fund')
+    await openTab('Settings')
+    const save = await screen.findByRole('button', { name: 'Save targets' })
+    answers.GetPortfolio = answers.CreateRule = NOT_FOUND
+    await userEvent.click(save)
+    expect(await screen.findByText(/they may have withdrawn your access/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save targets' })).toBeNull()
+  })
+
+  it('checks the page again when a mark is refused', async () => {
+    await showPage('fund')
+    await openTab('Settings')
+    const box = await screen.findByRole('checkbox', { name: 'In my total' })
+    answers.GetPortfolio = answers.SetPortfolioMarks = NOT_FOUND
+    await userEvent.click(box)
+    expect(await screen.findByText(/they may have withdrawn your access/)).toBeInTheDocument()
+  })
+
+  it('checks the page again when a reading is refused', async () => {
+    let closed = false
+    answers.GetHeatmap = () => { closed = true; return NOT_FOUND }
+    answers.GetPortfolio = () => (closed ? NOT_FOUND : undefined)
+    await showPage('fund')
+    expect(await screen.findByText(/they may have withdrawn your access/)).toBeInTheDocument()
+  })
+
+  it('is asked for once when it is not there, not over and over', async () => {
+    await showPage('fund')
+    answers.GetPortfolio = NOT_FOUND
+    await act(async () => { await client.resetQueries({ queryKey: ['portfolios', 'fund'] }) })
+    expect(await screen.findByText('Portfolio not found.')).toBeInTheDocument()
+    const asked = requests('GetPortfolio').length
+    await act(() => new Promise((r) => setTimeout(r, 200)))
+    expect(requests('GetPortfolio')).toHaveLength(asked)
+    expect(screen.getByText('Portfolio not found.')).toBeInTheDocument()
+  })
+
+  it('does not call a portfolio missing when the backend failed', async () => {
+    answers.GetPortfolio = new Refusal(500, { code: 'internal', message: 'database is down' })
+    await showPage('fund')
+    expect(await screen.findByText('The portfolio could not be read.')).toBeInTheDocument()
+    expect(screen.queryByText('Portfolio not found.')).toBeNull()
+  })
+
+  it('is given up after a confirmation', async () => {
+    await showPage('fund')
+    await openTab('Settings')
+    await click('Give up access')
+    expect(requests('GiveUpPortfolioAccess')).toEqual([])
+    answers.GiveUpPortfolioAccess = () => { shared = []; answers.GetPortfolio = NOT_FOUND; return {} }
+    await click('Confirm')
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/portfolios'))
+    expect(requests('GiveUpPortfolioAccess')).toEqual([{ portfolioId: 'fund' }])
+    // Their own doing: not a word of the owner withdrawing anything.
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    expect(screen.getByText('You gave up your access to “Trip fund”.')).toBeInTheDocument()
+    expect(screen.queryByText(/withdrawn/)).toBeNull()
+  })
+})
+
+describe('a portfolio that stopped counting', () => {
+  it('is said in words until the reader takes the mark off', async () => {
+    answers.lost = { lostFromTotal: ['gone'], lostFromRunway: ['gone', 'fund'] }
+    show(<LostMarks of={['total', 'runway']} />)
+    const items = await screen.findAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('A portfolio you counted in your total and your runway is no longer open to you.')
+    await waitFor(() => expect(items[1]).toHaveTextContent('“Trip fund” was opened to you anew'))
+    await userEvent.click(within(items[0]).getByRole('button'))
+    await waitFor(() => expect(requests('SetPortfolioMarks')).toEqual([{ portfolioId: 'gone', inTotal: false, inRunway: false }]))
+  })
+})
+
+describe('Assets', () => {
+  beforeEach(() => {
+    Object.assign(globalThis, { ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } })
+    held = { own: 1, fund: 7 }
+    shared = [{ ...fund, marks: { inTotal: true } }]
+  })
+
+  it('lists what counts in the total, other people\'s accounts with their owner', async () => {
+    show(<AssetsView />)
+    expect(await screen.findByRole('tab', { name: /^Holdings/ })).toBeInTheDocument()
+    const row = (await screen.findByText('COIN')).closest('tr')!
+    expect(row).toHaveTextContent('8')
+    expect(within(row).getByTitle('Demo wallet, Demo wallet (Ann Demo)')).toBeInTheDocument()
+  })
+
+  it('leaves out what the reader does not count', async () => {
+    shared = [fund]
+    show(<AssetsView />)
+    const row = (await screen.findByText('COIN')).closest('tr')!
+    expect(within(row).getByTitle('Demo wallet')).toBeInTheDocument()
+    expect(requests('ListHoldings')).not.toContainEqual(expect.objectContaining({ portfolioId: 'fund' }))
+  })
+
+  it('shows them on the card of the asset too, with nothing to change on them', async () => {
+    held = { fund: 7 }
+    show(<HoldingsSection asset={{ id: 'coin', name: 'Demo coin', symbol: 'COIN', type: 'ASSET_TYPE_CRYPTOCURRENCY' } as Asset} />)
+    const row = (await screen.findByText('Demo wallet (Ann Demo)')).closest('tr')!
+    expect(within(row).queryByRole('button')).toBeNull()
+    expect(screen.queryByText('You hold none of this asset.')).toBeNull()
+  })
+
+  it('shows own positions, and says so, when the shared ones cannot be read', async () => {
+    held = { own: 1 }
+    answers.ListPortfolios = (b: { sharedWithMe?: boolean }) => (b.sharedWithMe ? new Refusal(500, { message: 'down' }) : undefined)
+    show(<HoldingsSection asset={{ id: 'coin', name: 'Demo coin', symbol: 'COIN', type: 'ASSET_TYPE_CRYPTOCURRENCY' } as Asset} />)
+    expect(await screen.findByText('Not every position could be read: down')).toBeInTheDocument()
+    expect(await screen.findByText('Demo wallet')).toBeInTheDocument()
+  })
+
+  it('has a price for them on Prices', async () => {
+    held = { fund: 7 }
+    // Only the shared portfolio knows the price.
+    answers.GetHeatmap = (b: { scopeId?: string }) => (b.scopeId === 'fund' ? undefined : { nodes: [] })
+    show(<PricesView />)
+    expect((await screen.findAllByText(/^\$5(\.0+)?$/)).length).toBeGreaterThan(0)
+  })
+})
+
+describe('Cash flow', () => {
+  it('takes off the runway mark alone', async () => {
+    answers.lost = { lostFromTotal: ['gone'], lostFromRunway: ['gone'] }
+    show(<CashflowPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Got it' }))
+    await waitFor(() => expect(requests('SetPortfolioMarks')).toEqual([{ portfolioId: 'gone', inRunway: false }]))
+  })
+
+  it('says that others\' accounts are not the reader\'s to check, when they are in the sum', async () => {
+    show(<CashflowPage />)
+    expect(await screen.findByText(/shared with you was read is for their owners to see/)).toBeInTheDocument()
+  })
+
+  it('says the chosen portfolio is closed in both parts, though it was the only one', async () => {
+    own = []
+    show(<CashflowPage />)
+    await screen.findByText(/No income is on record/)
+    await choose('Portfolio', 'Trip fund · Shared by Ann Demo')
+    await waitFor(() => expect(requests('GetSpendingReport').at(-1)).toMatchObject({ portfolioId: 'fund' }))
+    shared = []
+    answers.GetIncomeReport = answers.GetSpendingReport = answers.GetBurn = NOT_FOUND
+    await rereadList()
+    expect(await screen.findByText(/^Income unavailable: this portfolio is not there or is no longer open/)).toBeInTheDocument()
+    expect(await screen.findByText(/^Spending unavailable: this portfolio is not there or is no longer open/)).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Portfolio' })).toHaveTextContent('No longer open to you')
+  })
+
+  it('sums the income of what counts in the runway, and names transfers left out', async () => {
+    answers.GetSpendingReport = {
+      valueDecimals: 2, value: '1000', rows: [{ month: '2026-01-01T00:00:00Z', categoryName: 'Food', value: '1000' }],
+      transfersToOthers: { events: 2, value: '7000', unvaluedEvents: 1, latest: [{ executedAt: '2026-01-05T00:00:00Z', counterparty: 'demo-address', value: '7000' }] },
+    }
+    show(<CashflowPage />)
+    expect(await screen.findByText(/\$70\.00 in 2 transfers to people who share portfolios with you both ways, 1 of them without a price/)).toBeInTheDocument()
+    expect(screen.getByText('2026-01-05 $70.00 to demo-address')).toBeInTheDocument()
+    await waitFor(() => expect(requests('GetIncomeReport').map((r) => r.portfolioId ?? r.accountId)).toEqual(['main', 'fund', 'acc-own']))
+    expect(requests('GetSpendingReport')[0]).not.toHaveProperty('portfolioId')
+  })
+
+  it('asks for the spending of the chosen portfolio, and leaves its health to its owner', async () => {
+    show(<CashflowPage />)
+    await screen.findByText(/No income is on record/)
+    await choose('Portfolio', 'Trip fund · Shared by Ann Demo')
+    await waitFor(() => expect(requests('GetSpendingReport').at(-1)).toMatchObject({ portfolioId: 'fund' }))
+    expect(await screen.findByText(/is for its owner to see/)).toBeInTheDocument()
+    expect(screen.getByText(/Of this portfolio alone/)).toBeInTheDocument()
+  })
+
+  it('does not pass all spending for one portfolio\'s on a backend that cannot tell', async () => {
+    own = shared = [{ ...main, marks: undefined }]
+    show(<CashflowPage />)
+    await screen.findByText(/No income is on record/)
+    await choose('Portfolio', 'Main')
+    await waitFor(() => expect(requests('GetIncomeReport').at(-1)).toMatchObject({ portfolioId: 'main' }))
+    expect(requests('GetSpendingReport').every((r) => !('portfolioId' in r))).toBe(true)
+    expect(screen.getByText(/spending belongs to no portfolio/)).toBeInTheDocument()
+  })
+})

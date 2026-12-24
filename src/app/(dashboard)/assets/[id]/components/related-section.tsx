@@ -6,6 +6,7 @@ import { assetIdentity, assetLabel } from '@/components/asset/asset-picker'
 import { Button } from '@/components/ui/button'
 import { useAssetsByIds } from '@/hooks/use-assets'
 import { useBalanceHeatmap } from '@/hooks/use-heatmap'
+import { useReadablePortfolios } from '@/hooks/use-portfolio-access'
 import { useHoldingsQuery } from '@/hooks/use-holdings'
 import type { Asset, LinkedAsset } from '@/lib/api/backend-types'
 import { formatExact, groupPosition } from '@/lib/assets/group-position'
@@ -108,7 +109,14 @@ function RelatedRow({
 
 /** Mounted for a group only: without a canonical id the holdings read has no filter. */
 function GroupPositionFacts({ canonicalId }: { canonicalId: string }) {
-  const holdings = useHoldingsQuery({ canonicalAssetId: canonicalId, omitExcludedFromTotals: true })
+  // The same set the map's sizes are over, or the value and the quantity would
+  // speak of different positions.
+  const { data: portfolios, marksKnown } = useReadablePortfolios()
+  const holdings = useHoldingsQuery(
+    portfolios
+      ? { canonicalAssetId: canonicalId, ...(marksKnown ? { inMyTotal: true } : { omitExcludedFromTotals: true }) }
+      : {}
+  )
   // Names and current verdicts of what is held: a member's card knows only its
   // canonical asset, not the other members.
   const assets = useAssetsByIds(holdings.data?.map((h) => h.assetId))

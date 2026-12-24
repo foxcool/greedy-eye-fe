@@ -9,6 +9,7 @@ import {
   type TargetsMap,
 } from '@/lib/api/automation-api'
 import type { Rule } from '@/lib/api/backend-types'
+import { useRecheckAccess } from './use-portfolio-access'
 
 export function useRules(portfolioId?: string) {
   return useQuery({
@@ -33,21 +34,27 @@ function useInvalidateRules() {
   }
 }
 
+// The mask names the two fields a guest with edit access may write; one that is
+// missing or names more is refused.
 export function useSaveTargetAllocation(portfolioId: string) {
   const invalidate = useInvalidateRules()
+  const recheckAccess = useRecheckAccess()
   return useMutation({
     mutationFn: ({ targets, existing }: { targets: TargetsMap; existing?: Rule }) => {
       const payload = buildTargetRule(portfolioId, targets, existing)
-      return existing?.id ? updateRule(payload, ['configuration']) : createRule(payload)
+      return existing?.id ? updateRule(payload, ['name', 'configuration']) : createRule(payload)
     },
     onSuccess: invalidate,
+    onError: recheckAccess,
   })
 }
 
 export function useDeleteRule() {
   const invalidate = useInvalidateRules()
+  const recheckAccess = useRecheckAccess()
   return useMutation({
     mutationFn: (id: string) => deleteRule(id),
     onSuccess: invalidate,
+    onError: recheckAccess,
   })
 }

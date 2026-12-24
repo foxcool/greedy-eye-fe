@@ -4,7 +4,9 @@ import { useState } from 'react'
 import { Check, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useDashboardConfig } from '@/hooks/use-dashboard-config'
-import { usePortfolios } from '@/hooks/use-portfolios'
+import { EnterCode } from '@/components/access/enter-code'
+import { LostMarks } from '@/components/access/lost-marks'
+import { useReadablePortfolios } from '@/hooks/use-portfolio-access'
 import {
   WIDGET_DEFINITIONS,
   newInstance,
@@ -31,8 +33,12 @@ const SPAN: Record<WidgetSize, string> = {
 
 export function DashboardView() {
   const { config, isLoading, saveError, save } = useDashboardConfig()
-  const { data: portfolios = [] } = usePortfolios()
+  const { data: readable } = useReadablePortfolios()
+  const portfolios = readable ?? []
   const [editing, setEditing] = useState(false)
+  // Taking up a code gives the reader a portfolio, which is what hides the form;
+  // it stays until they have seen that and set their marks.
+  const [joining, setJoining] = useState(false)
 
   const widgets = config.widgets
 
@@ -93,6 +99,19 @@ export function DashboardView() {
         <p className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           Could not save the layout. It will look like this until you reload.
         </p>
+      )}
+
+      {!DEMO_MODE && <LostMarks of={['total', 'runway']} />}
+
+      {!DEMO_MODE && (joining || readable?.length === 0) && (
+        <section className="max-w-md space-y-3 rounded-lg border border-border p-4" aria-label="Open a shared portfolio">
+          {readable?.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              You have no portfolio yet. Create one under Portfolios, or enter a code somebody gave you to open theirs.
+            </p>
+          )}
+          <EnterCode onShown={() => setJoining(true)} onDone={() => setJoining(false)} />
+        </section>
       )}
 
       {widgets.length === 0 ? (

@@ -6,15 +6,15 @@ import type { Period } from '@/lib/cashflow/period'
 import { DEMO_MODE } from '@/lib/config/data-source'
 import { demoAccounts, demoHealth, demoIncome, demoSpending } from '@/lib/mocks/cashflow'
 import { useAccountHealth, useAccounts } from './use-accounts'
-import { usePortfolios } from './use-portfolios'
+import { useReadablePortfolios } from './use-portfolio-access'
 
 /**
- * The income reports of one portfolio, or of everything kept in totals when
- * none is named. One failed report fails the whole: a sum over the rest would
+ * The income reports of one portfolio, or of everything the reader counts in
+ * their runway when none is named. One failed report fails the whole: a sum over the rest would
  * be too low without looking wrong.
  */
 export function useIncome(portfolioId: string | undefined, { from, to }: Period) {
-  const portfolios = usePortfolios()
+  const portfolios = useReadablePortfolios()
   const accounts = useAccounts()
   const health = useAccountHealth()
   const ready = DEMO_MODE || (portfolios.data !== undefined && accounts.data !== undefined)
@@ -28,8 +28,11 @@ export function useIncome(portfolioId: string | undefined, { from, to }: Period)
     enabled: ready,
   })
   return {
+    /** Whether it is known what may be asked of the backend. */
+    loaded: ready || portfolios.error !== null,
     reports: reports.data,
     portfolios: DEMO_MODE ? [] : (portfolios.data ?? []),
+    marksKnown: !DEMO_MODE && portfolios.marksKnown,
     accounts: DEMO_MODE ? demoAccounts : (accounts.data ?? []),
     // A failed refetch keeps the last data, which may no longer be true.
     health: DEMO_MODE ? demoHealth : health.isError ? undefined : health.data,
@@ -38,9 +41,10 @@ export function useIncome(portfolioId: string | undefined, { from, to }: Period)
   }
 }
 
-export function useSpending({ from, to }: Period) {
+export function useSpending(portfolioId: string | undefined, { from, to }: Period, enabled = true) {
   return useQuery<GetSpendingReportResponse>({
-    queryKey: ['cashflow', 'spending', from, to],
-    queryFn: DEMO_MODE ? async () => demoSpending(from, to) : () => getSpendingReport(from, to),
+    queryKey: ['cashflow', 'spending', portfolioId ?? null, from, to],
+    enabled: DEMO_MODE || enabled,
+    queryFn: DEMO_MODE ? async () => demoSpending(from, to) : () => getSpendingReport(from, to, portfolioId),
   })
 }

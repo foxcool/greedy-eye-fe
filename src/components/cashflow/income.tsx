@@ -31,11 +31,13 @@ export function IncomeTile({ period, data, unread, error }: {
   )
 }
 
-export function IncomeSection({ period, data, unread, unreadError, error }: {
+export function IncomeSection({ period, data, unread, unreadError, foreign, error }: {
   period: string
   data?: Income
   unread?: string[]
   unreadError?: string
+  /** Whether the sums are over somebody else's portfolio, in part or alone: if its accounts were read is not for the reader to see. */
+  foreign?: 'part' | 'all'
   error?: string
 }) {
   return (
@@ -61,7 +63,13 @@ export function IncomeSection({ period, data, unread, unreadError, error }: {
               ...(unread ?? []),
               ...(unreadError ? [`Whether every account was read is not known: ${unreadError}`] : []),
             ]}
-            note="Accounts whose income is never read are not named here: the backend does not say which they are."
+            note={
+              foreign === 'all'
+                ? 'Whether every account of this portfolio was read is for its owner to see.'
+                : `Accounts whose income is never read are not named here: the backend does not say which they are.${
+                    foreign ? ' Whether every account of the portfolios shared with you was read is for their owners to see.' : ''
+                  }`
+            }
           />
           <Gaps label="In the sums, payer not in the catalogue" items={data.unresolvedPayers} />
         </>

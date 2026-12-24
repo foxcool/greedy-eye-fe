@@ -1,17 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
-import { useAccounts } from '@/hooks/use-accounts'
-import { useHoldingsQuery, useUpdateHolding } from '@/hooks/use-holdings'
+import { useUpdateHolding } from '@/hooks/use-holdings'
+import { useInventory } from '@/hooks/use-inventory'
 import { usePortfolio } from '@/hooks/use-portfolio'
-import { usePortfolios } from '@/hooks/use-portfolios'
 import { useLatestPrice, usePricingStatus } from '@/hooks/use-assets'
 import type { Account, Asset, Holding, Portfolio } from '@/lib/api/backend-types'
 import { HoldingsSection } from './holdings-section'
 
-vi.mock('@/hooks/use-accounts', () => ({ useAccounts: vi.fn() }))
-vi.mock('@/hooks/use-holdings', () => ({ useHoldingsQuery: vi.fn(), useUpdateHolding: vi.fn() }))
+vi.mock('@/hooks/use-inventory', () => ({ useInventory: vi.fn() }))
+vi.mock('@/hooks/use-holdings', () => ({ useUpdateHolding: vi.fn() }))
 vi.mock('@/hooks/use-portfolio', () => ({ usePortfolio: vi.fn() }))
-vi.mock('@/hooks/use-portfolios', () => ({ usePortfolios: vi.fn() }))
 vi.mock('@/hooks/use-assets', () => ({ useLatestPrice: vi.fn(), usePricingStatus: vi.fn() }))
 
 const stamp = { userId: 'u-1', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }
@@ -44,12 +42,18 @@ const queryStub = (data: unknown, state: { isSuccess?: boolean; isError?: boolea
   ({ data, isSuccess: state.isSuccess ?? data !== undefined, isError: state.isError ?? false }) as never
 
 function stubQueries({
-  accounts = queryStub([wallet]),
-  portfolios = queryStub([paper]),
+  portfolios = [paper] as Portfolio[] | null,
+  error = null as Error | null,
 } = {}) {
-  vi.mocked(useAccounts).mockReturnValue(accounts)
-  vi.mocked(usePortfolios).mockReturnValue(portfolios)
-  vi.mocked(useHoldingsQuery).mockReturnValue({ data: [holding], isLoading: false } as never)
+  vi.mocked(useInventory).mockReturnValue({
+    holdings: [holding],
+    accounts: [wallet],
+    portfolios: portfolios ?? undefined,
+    complete: portfolios !== null,
+    foreignAccountIds: new Set(),
+    membershipError: error,
+    error,
+  })
   vi.mocked(useUpdateHolding).mockReturnValue({ isPending: false, mutate: vi.fn() } as never)
   vi.mocked(usePortfolio).mockReturnValue(
     queryStub({
@@ -72,9 +76,7 @@ describe('HoldingsSection status while portfolio membership is unknown', () => {
   it('does not call a position In total while the portfolios are still loading', () => {
     // Accounts resolved, portfolios have not: an empty list must not read as
     // "no flagged portfolio" and promote the position to counted.
-    stubQueries({
-      portfolios: queryStub(undefined, { isSuccess: false, isError: false }),
-    })
+    stubQueries({ portfolios: null })
     const row = renderSection()
 
     expect(within(row).queryByText('In total')).not.toBeInTheDocument()
@@ -84,9 +86,7 @@ describe('HoldingsSection status while portfolio membership is unknown', () => {
   })
 
   it('says the status could not be determined when the portfolios query fails', () => {
-    stubQueries({
-      portfolios: queryStub(undefined, { isSuccess: false, isError: true }),
-    })
+    stubQueries({ portfolios: null, error: new Error('HTTP 503') })
     const row = renderSection()
 
     expect(within(row).queryByText('In total')).not.toBeInTheDocument()

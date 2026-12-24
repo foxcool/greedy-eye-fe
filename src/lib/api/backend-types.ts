@@ -42,8 +42,66 @@ export interface Portfolio {
   // Kept out of every figure that crosses portfolios — a paper model next to
   // real money. Absent on the wire when false.
   excludedFromTotals?: boolean
+  // Set on a portfolio of somebody else the caller was given access to.
+  access?: PortfolioAccessLevel
+  // Its owner, on such a portfolio. Backends before the field do not send it.
+  ownerName?: string
+  // Where it counts for the caller. From ListPortfolios only; absent altogether
+  // from a backend without marks.
+  marks?: PortfolioMarks
   createdAt: string
   updatedAt: string
+}
+
+export type PortfolioAccessLevel =
+  | 'PORTFOLIO_ACCESS_LEVEL_UNSPECIFIED'
+  | 'PORTFOLIO_ACCESS_LEVEL_VIEW'
+  | 'PORTFOLIO_ACCESS_LEVEL_EDIT'
+
+export interface PortfolioMarks {
+  inTotal?: boolean
+  // The runway and all it is made of: liquidity, spending, burn, income.
+  inRunway?: boolean
+}
+
+export interface PortfolioGuest {
+  userId: string
+  name?: string
+  level?: PortfolioAccessLevel
+  acceptedAt?: string
+}
+
+export interface ListPortfolioAccessResponse {
+  guests?: PortfolioGuest[]
+  // Set while a code is open.
+  invitationExpiresAt?: string
+  invitationLevel?: PortfolioAccessLevel
+}
+
+export interface PortfolioInvitation {
+  // In this answer and nowhere else.
+  code: string
+  expiresAt?: string
+}
+
+export interface PortfolioInvitationPreview {
+  portfolioName?: string
+  ownerName?: string
+  level?: PortfolioAccessLevel
+  expiresAt?: string
+  // To be shown before the code is taken.
+  adminNotice?: string
+}
+
+// Outflows left out of spending because they went to an account of a person who
+// opened a portfolio to the caller and to whom the caller opened one.
+export interface TransfersToOthers {
+  // Newest first, a hundred at most.
+  latest?: { eventId?: string; accountId?: string; executedAt?: string; counterparty?: string; value?: string }[]
+  events?: number
+  value?: string
+  // Of events, those with no value.
+  unvaluedEvents?: number
 }
 
 export interface Holding {
@@ -564,6 +622,7 @@ export interface GetBurnResponse {
   warnings?: string[]
   observedParValue?: string
   observedParEvents?: number
+  transfersToOthers?: TransfersToOthers
 }
 
 // How long the caller's liquid money lasts. Values are raw integer strings
@@ -936,4 +995,5 @@ export interface GetSpendingReportResponse {
   warnings?: string[]
   parEvents?: number
   parValue?: string
+  transfersToOthers?: TransfersToOthers
 }

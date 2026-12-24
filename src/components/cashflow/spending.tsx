@@ -24,9 +24,12 @@ export function SpendingTile({ period, data, error }: { period: string; data?: S
   )
 }
 
-export function SpendingSection({ period, data, gaps = [], doubts = [], unreadKnown, error }: {
+export function SpendingSection({ period, data, whose, transfers, gaps = [], doubts = [], unreadKnown, error }: {
   period: string
   data?: Spending
+  /** Whose spending this is, in a sentence. */
+  whose: string
+  transfers?: { summary: string; latest: string[] }
   gaps?: string[]
   doubts?: string[]
   /** Whether the list of accounts nobody reads has loaded. */
@@ -38,7 +41,7 @@ export function SpendingSection({ period, data, gaps = [], doubts = [], unreadKn
       <div>
         <h2 className="text-lg font-medium text-foreground">Spending by month</h2>
         <p className="text-xs text-muted-foreground">
-          All your accounts outside portfolios kept out of totals: spending belongs to no portfolio.
+          {whose}
         </p>
       </div>
       {error ? (
@@ -57,12 +60,31 @@ export function SpendingSection({ period, data, gaps = [], doubts = [], unreadKn
           <Gaps
             label="Not in these sums"
             items={gaps}
-            note={unreadKnown ? undefined : 'Which accounts are not read is not known: the runway did not load.'}
+            note={unreadKnown ? undefined : 'Which accounts are not read is not known: the burn did not load.'}
           />
+          {transfers && <Transfers {...transfers} />}
           <Gaps label="What may make them wrong" items={doubts} />
         </>
       )}
     </section>
+  )
+}
+
+function Transfers({ summary, latest }: { summary: string; latest: string[] }) {
+  return (
+    <div className="space-y-1 text-xs text-muted-foreground">
+      <p className="font-medium text-foreground">Left out: {summary}.</p>
+      {latest.length > 0 && (
+        <details>
+          <summary className="cursor-pointer hover:text-foreground">Which transfers</summary>
+          <ul className="mt-1 space-y-0.5 break-all">
+            {latest.map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
   )
 }
 

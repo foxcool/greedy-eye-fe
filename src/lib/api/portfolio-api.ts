@@ -82,6 +82,10 @@ export interface ListHoldingsOptions {
   // For readers that add holdings up across portfolios: leaves out the ones in
   // a portfolio flagged excludedFromTotals. The list is raw by default.
   omitExcludedFromTotals?: boolean
+  // What the caller marked to count in their total, other people's portfolios
+  // included. Not with portfolioId, and not with the flag above, which would
+  // leave out a portfolio marked in spite of it.
+  inMyTotal?: boolean
 }
 
 const HOLDINGS_PAGE_SIZE = 500
@@ -101,6 +105,7 @@ export async function listHoldings(opts: ListHoldingsOptions = {}): Promise<Hold
     if (opts.assetId) body['assetId'] = opts.assetId
     if (opts.canonicalAssetId) body['canonicalAssetId'] = opts.canonicalAssetId
     if (opts.omitExcludedFromTotals) body['omitExcludedFromTotals'] = true
+    if (opts.inMyTotal) body['inMyTotal'] = true
     if (pageToken) body['pageToken'] = pageToken
 
     const res = await apiClient.post<{ holdings?: Holding[]; nextPageToken?: string }>(
@@ -148,9 +153,12 @@ export async function deleteHolding(id: string): Promise<void> {
 
 // --- Accounts ---
 
-export async function listAccounts(): Promise<Account[]> {
+// The caller's own, or those of one portfolio they may read. In somebody else's
+// portfolio an account has an id, a name and a type, and nothing else.
+export async function listAccounts(portfolioId?: string): Promise<Account[]> {
   const res = await apiClient.post<{ accounts?: Account[] }>(RPC('ListAccounts'), {
     pageSize: 500,
+    ...(portfolioId ? { portfolioId } : {}),
   })
   return res.accounts ?? []
 }
@@ -222,8 +230,14 @@ export async function setAccountDisabled(id: string, disabled: boolean): Promise
 // What the caller spends a month: the observed average, the figure set by hand,
 // and which of them applies. The currency is named for the reason getRunway
 // names it.
-export async function getBurn(): Promise<GetBurnResponse> {
-  return apiClient.post<GetBurnResponse>(RPC('GetBurn'), { quoteAssetId: 'usd' })
+//
+// With a portfolio, that portfolio alone: the same for everybody who may read it,
+// so without the figure set by hand.
+export async function getBurn(portfolioId?: string): Promise<GetBurnResponse> {
+  return apiClient.post<GetBurnResponse>(RPC('GetBurn'), {
+    quoteAssetId: 'usd',
+    ...(portfolioId ? { portfolioId } : {}),
+  })
 }
 
 // --- Providers ---

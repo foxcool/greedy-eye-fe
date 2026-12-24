@@ -10,6 +10,7 @@ import type {
   ValuationCoverage,
 } from '@/lib/api/backend-types'
 import { BURN_WINDOW_MONTHS, money } from '@/lib/burn'
+import { transferLines } from '@/lib/cashflow/view'
 import { DEMO_MODE } from '@/lib/config/data-source'
 import type { WidgetProps } from '../widget-registry'
 
@@ -172,6 +173,11 @@ function otherFigures(burn: GetBurnResponse): string[] {
   return [observed, byHand].filter(isText)
 }
 
+function leftOut(burn: GetBurnResponse): string[] {
+  const transfers = transferLines(burn.transfersToOthers, burn.valueDecimals)
+  return transfers ? [transfers.summary] : []
+}
+
 function BurnLine({ burn }: { burn?: GetBurnResponse }) {
   return (
     <div data-testid="runway-burn">
@@ -179,7 +185,7 @@ function BurnLine({ burn }: { burn?: GetBurnResponse }) {
         burn: {money(burn?.monthlyValue, burn?.valueDecimals)} a month{' '}
         <span className="rounded border border-border px-1 text-xs">{sourceLabel(burn)}</span>
       </p>
-      {burn && <Lines items={otherFigures(burn)} />}
+      {burn && <Lines items={[...otherFigures(burn), ...leftOut(burn)]} />}
     </div>
   )
 }

@@ -9,11 +9,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { useAccounts } from '@/hooks/use-accounts'
-import { useHoldingsQuery, useUpdateHolding } from '@/hooks/use-holdings'
+import { useInventory } from '@/hooks/use-inventory'
+import { useUpdateHolding } from '@/hooks/use-holdings'
 import { useLatestPrice, usePricingStatus } from '@/hooks/use-assets'
 import { usePortfolio } from '@/hooks/use-portfolio'
-import { usePortfolios } from '@/hooks/use-portfolios'
 import { holdingToDecimal, type Asset } from '@/lib/api/backend-types'
 import { refsOnChain, truncateAddress } from '@/lib/assets/links'
 import { scaleConflicts } from '@/lib/assets/scale-conflicts'
@@ -69,20 +68,19 @@ function BoundVia({
 }
 
 export function HoldingsSection({ asset }: { asset: Asset }) {
-  const { data: holdings = [], isLoading } = useHoldingsQuery({ assetId: asset.id })
-  const accountsQuery = useAccounts()
+  const inventory = useInventory(asset.id)
+  const { holdings = [], complete } = inventory
   const { data: price } = useLatestPrice(asset.id)
   const { data: summary } = usePortfolio()
   // The holdings listed here are raw — every portfolio — while the summary leaves out
   // the ones flagged out of totals; the flag is what tells the two apart.
-  const portfoliosQuery = usePortfolios()
-  const accounts = accountsQuery.data ?? []
-  const portfolios = portfoliosQuery.data ?? []
+  const accounts = inventory.accounts ?? []
+  const portfolios = inventory.portfolios ?? []
   // holdingPortfolio falls back to the account's portfolio, so both lists are
   // inputs to the status. An empty list while one is loading or failed would
   // read as "no flagged portfolio found" and assert "In total" without evidence.
-  const membershipFailed = accountsQuery.isError || portfoliosQuery.isError
-  const membershipResolved = accountsQuery.isSuccess && portfoliosQuery.isSuccess
+  const membershipFailed = Boolean(inventory.membershipError)
+  const membershipResolved = complete
   // The coverage list stops at 50 unpriced holdings while counting them all, so
   // this page's asset is usually outside it. Asked per asset, the same evidence
   // is not capped.
@@ -135,8 +133,14 @@ export function HoldingsSection({ asset }: { asset: Asset }) {
       title="Your positions"
       description="An asset is not owned by a wallet: it may sit in several accounts, or in none. These are the positions you hold in it."
     >
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading positions…</p>
+      {/* A part that was not read must not pass for "none". */}
+      {inventory.error && (
+        <p role="alert" className="text-sm text-destructive">
+          Not every position could be read: {inventory.error.message}
+        </p>
+      )}
+      {holdings.length === 0 && !complete ? (
+        !inventory.error && <p className="text-sm text-muted-foreground">Loading positions…</p>
       ) : holdings.length === 0 ? (
         <EmptyPanel>You hold none of this asset.</EmptyPanel>
       ) : (
@@ -223,14 +227,16 @@ export function HoldingsSection({ asset }: { asset: Asset }) {
                       {statusLabel(status)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={update.isPending}
-                        onClick={() => update.mutate({ id: h.id, excluded: !h.excluded })}
-                      >
-                        {h.excluded ? 'Include' : 'Exclude'}
-                      </Button>
+                      {!inventory.foreignAccountIds.has(h.accountId) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={update.isPending}
+                          onClick={() => update.mutate({ id: h.id, excluded: !h.excluded })}
+                        >
+                          {h.excluded ? 'Include' : 'Exclude'}
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 )

@@ -1,5 +1,6 @@
 'use client'
 
+import { portfolioRefusal } from '@/lib/portfolios/access'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Heatmap, type LeafClickHandler } from './heatmap'
@@ -164,7 +165,7 @@ export function HeatmapCard({
         <div className="animate-pulse rounded bg-muted" style={{ height }} />
       ) : error ? (
         <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-6">
-          <p className="text-destructive">Failed to load heatmap</p>
+          <p className="text-destructive">Failed to load heatmap: {portfolioRefusal(error)}</p>
         </div>
       ) : activeGroupBy && groups.length > 0 ? (
         <div className="space-y-4">

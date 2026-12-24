@@ -58,12 +58,14 @@ export function useSetPortfolioExcludedFromTotals() {
   })
 }
 
-export function useDeletePortfolio() {
+/** onDeleted comes before the lists are read again, while the page still knows the name. */
+export function useDeletePortfolio(onDeleted?: () => void) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => deletePortfolio(id),
     // Its accounts and positions stay, outside any portfolio.
     onSuccess: () => {
+      onDeleted?.()
       qc.invalidateQueries({ queryKey: ['portfolios'] })
       qc.invalidateQueries({ queryKey: ['accounts'] })
       invalidatePositionReads(qc)

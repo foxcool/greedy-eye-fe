@@ -12,15 +12,19 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { PortfolioForm } from './portfolio-form'
+import { EnterCodeButton } from '@/components/access/enter-code'
+import { LeftOutBadge, SharedBadge } from '@/components/access/access-badge'
+import { MarksControl } from '@/components/access/marks'
+import { useReadablePortfolios } from '@/hooks/use-portfolio-access'
+import { isShared } from '@/lib/portfolios/access'
 import {
-  usePortfolios,
   useCreatePortfolio,
   useUpdatePortfolio,
 } from '@/hooks/use-portfolios'
 import type { Portfolio } from '@/lib/api/backend-types'
 
 export function PortfolioList() {
-  const { data: portfolios = [], isLoading, error } = usePortfolios()
+  const { data: portfolios = [], marksKnown, isLoading, error } = useReadablePortfolios()
   const create = useCreatePortfolio()
   const update = useUpdatePortfolio()
 
@@ -32,9 +36,12 @@ export function PortfolioList() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-2xl font-semibold">Portfolios</h2>
-        <Button onClick={() => setCreateOpen(true)}>New Portfolio</Button>
+        <div className="flex gap-2">
+          <EnterCodeButton />
+          <Button onClick={() => setCreateOpen(true)}>New Portfolio</Button>
+        </div>
       </div>
 
       {portfolios.length === 0 ? (
@@ -47,8 +54,9 @@ export function PortfolioList() {
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
-              <TableHead>Description</TableHead>
-              <TableHead>Created</TableHead>
+              {marksKnown && <TableHead>Counts</TableHead>}
+              <TableHead className="max-sm:hidden">Description</TableHead>
+              <TableHead className="max-sm:hidden">Created</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -59,33 +67,33 @@ export function PortfolioList() {
                   <Link href={`/portfolios/${p.id}`} className="hover:underline text-foreground">
                     {p.name}
                   </Link>
-                  {p.excludedFromTotals && (
-                    <span
-                      className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-normal bg-secondary text-secondary-foreground"
-                      title="Its value is not added to the All portfolios total"
-                    >
-                      not in totals
-                    </span>
-                  )}
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    <SharedBadge portfolio={p} />
+                    {!marksKnown && <LeftOutBadge portfolio={p} />}
+                  </div>
                 </TableCell>
-                <TableCell className="text-muted-foreground">{p.description ?? '—'}</TableCell>
-                <TableCell className="text-muted-foreground text-sm">
+                {marksKnown && (
+                  <TableCell>
+                    <MarksControl portfolio={p} compact />
+                  </TableCell>
+                )}
+                <TableCell className="text-muted-foreground max-sm:hidden">{p.description ?? '—'}</TableCell>
+                <TableCell className="text-muted-foreground text-sm max-sm:hidden">
                   {new Date(p.createdAt).toLocaleDateString()}
                 </TableCell>
                 <TableCell className="text-right">
                   {/* No Delete here on purpose: destructive actions live on the
                       portfolio's own Settings tab, behind its confirmation. */}
                   <div className="flex justify-end gap-2">
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href={`/portfolios/${p.id}`}>Holdings</Link>
+                    {/* The name is the same link; a phone has no room for both. */}
+                    <Button variant="outline" size="sm" className="max-sm:hidden" asChild>
+                      <Link href={`/portfolios/${p.id}`}>{isShared(p) ? 'Open' : 'Holdings'}</Link>
                     </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setEditTarget(p)}
-                    >
-                      Edit
-                    </Button>
+                    {!isShared(p) && (
+                      <Button variant="outline" size="sm" onClick={() => setEditTarget(p)}>
+                        Edit
+                      </Button>
+                    )}
                   </div>
                 </TableCell>
               </TableRow>

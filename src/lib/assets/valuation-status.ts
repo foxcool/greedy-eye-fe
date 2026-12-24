@@ -7,6 +7,7 @@ import type {
   Portfolio,
   ValuationCoverage,
 } from '@/lib/api/backend-types'
+import { inTotal } from '@/lib/portfolios/access'
 import { QUARANTINE_VERDICTS } from './catalogue'
 
 /**
@@ -146,7 +147,7 @@ function parseReason(raw: string | undefined): UnpricedReason {
  *
  * `portfolio` is the holding's own portfolio (see holdingPortfolio). Both
  * `coverage` and `assetIsPriced` come from the cross-portfolio summary, which
- * never looks inside a portfolio flagged excludedFromTotals — so for a position
+ * never looks inside a portfolio kept out of the reader's total — so for a position
  * in one they describe OTHER positions of the asset, or nothing at all.
  */
 export function holdingStatus(
@@ -174,7 +175,7 @@ export function holdingStatus(
   // portfolio, so nothing it says about price applies to this position. Read
   // after the holding's own flag because that flag is the more specific fact
   // and the one the row's Include/Exclude button changes.
-  if (portfolio?.excludedFromTotals) {
+  if (portfolio && !inTotal(portfolio)) {
     return {
       kind: 'portfolio-not-in-totals',
       portfolioId: portfolio.id,

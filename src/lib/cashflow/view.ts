@@ -16,7 +16,9 @@ import {
   type IncomeReportRow,
   type Portfolio,
   type SpendingReportRow,
+  type TransfersToOthers,
 } from '@/lib/api/backend-types'
+import { inRunway } from '@/lib/portfolios/access'
 import { formatCurrency } from '@/lib/mocks'
 
 // --- Whose income ---
@@ -24,15 +26,15 @@ import { formatCurrency } from '@/lib/mocks'
 export type IncomeScope = { portfolioId: string } | { accountId: string }
 
 /**
- * A report covers one portfolio or one account, so "all" is every portfolio
- * kept in totals and every account outside any. The runway sums its income the
- * same way, and the two figures have to agree. A service account is a provider
- * key and earns nothing.
+ * A report covers one portfolio or one account, so "all" is every portfolio the
+ * reader counts in their runway, which the server says of each, and every account
+ * of theirs outside any. The runway sums its income the same way, and the two
+ * figures have to agree. A service account is a provider key and earns nothing.
  */
 export function incomeScopes(portfolioId: string | undefined, portfolios: Portfolio[], accounts: Account[]): IncomeScope[] {
   if (portfolioId) return [{ portfolioId }]
   return [
-    ...portfolios.filter((p) => !p.excludedFromTotals).map((p) => ({ portfolioId: p.id })),
+    ...portfolios.filter(inRunway).map((p) => ({ portfolioId: p.id })),
     ...accounts
       .filter((a) => !a.portfolioId && a.type !== 'ACCOUNT_TYPE_SERVICE')
       .map((a) => ({ accountId: a.id })),
@@ -237,7 +239,7 @@ export function unreadIncome(
   health: AccountHealthResponse
 ): string[] {
   const byId = new Map(accounts.map((a) => [a.id, a]))
-  const left = new Set(portfolios.filter((p) => p.excludedFromTotals).map((p) => p.id))
+  const left = new Set(portfolios.filter((p) => !inRunway(p)).map((p) => p.id))
   return (health.accounts ?? []).flatMap((h) => {
     const account = byId.get(h.accountId)
     if (account?.type === 'ACCOUNT_TYPE_SERVICE') return []
@@ -271,6 +273,27 @@ export function spendingGaps(report: GetSpendingReportResponse, burn: GetBurnRes
       (u) => `${u.accountName ?? u.accountId ?? 'An account'}${u.chain ? ` on ${u.chain}` : ''}: ${u.reason ?? 'its history is not read'}`
     ),
   ].filter(isText)
+}
+
+/**
+ * Money sent to people the reader shares portfolios with both ways. It is not
+ * spending, and it is somebody else's word that the account is theirs, so it is
+ * listed for the reader to check.
+ */
+export function transferLines(t: TransfersToOthers | undefined, decimals = 0): { summary: string; latest: string[] } | undefined {
+  if (!t?.events) return undefined
+  const value = `${usd(rawToDecimalString(t.value, decimals))} in ${count(t.events, 'transfer')}`
+  const unvalued = t.unvaluedEvents ? `, ${t.unvaluedEvents} of them without a price` : ''
+  return {
+    summary: `${value} to people who share portfolios with you both ways${unvalued}: not counted as spending`,
+    latest: (t.latest ?? []).map((l) =>
+      [
+        l.executedAt?.slice(0, 10) ?? 'an unknown day',
+        l.value === undefined ? 'no price' : usd(rawToDecimalString(l.value, decimals)),
+        `to ${l.counterparty || 'an unknown address'}`,
+      ].join(' ')
+    ),
+  }
 }
 
 /** What is in the sums and may be wrong. */

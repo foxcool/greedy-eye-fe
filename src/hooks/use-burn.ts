@@ -6,11 +6,13 @@ import { BURN_SETTING_KEY, burnSettingValue, type ManualBurn } from '@/lib/burn'
 import { DEMO_MODE } from '@/lib/config/data-source'
 import { demoRunway } from '@/lib/mocks/runway'
 
-export function useBurn() {
+/** One's own burn, or that of one portfolio. */
+export function useBurn(portfolioId?: string, enabled = true) {
   return useQuery<GetBurnResponse>({
     // Under ['runway'], which divides by this figure: they go stale together.
-    queryKey: ['runway', 'burn'],
-    queryFn: DEMO_MODE ? async () => demoRunway.burn! : getBurn,
+    queryKey: ['runway', 'burn', portfolioId ?? null],
+    enabled,
+    queryFn: DEMO_MODE ? async () => demoRunway.burn! : () => getBurn(portfolioId),
   })
 }
 

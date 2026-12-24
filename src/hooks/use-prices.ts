@@ -2,7 +2,9 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { mockPrices } from '@/lib/mocks'
+import { listSharedPortfolios } from '@/lib/api/access-api'
 import { listPortfolios } from '@/lib/api/portfolio-api'
+import { inTotal } from '@/lib/portfolios/access'
 import { fetchPortfolioPriceMap, type PriceMapResult } from '@/lib/api/price-map'
 import { USE_BACKEND } from '@/lib/config/data-source'
 
@@ -19,8 +21,9 @@ export function usePrices() {
       if (!USE_BACKEND) {
         return { prices: mockPrices, isLive: false }
       }
-      const portfolios = await listPortfolios()
-      return fetchPortfolioPriceMap(portfolios.map((p) => p.id))
+      // The same portfolios useInventory lists: a row there needs its price here.
+      const [own, shared] = await Promise.all([listPortfolios(), listSharedPortfolios()])
+      return fetchPortfolioPriceMap([...own, ...shared.portfolios.filter(inTotal)].map((p) => p.id))
     },
     // Matches the backend price refresh cadence (~15 min).
     staleTime: 5 * 60 * 1000,

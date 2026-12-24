@@ -21,7 +21,8 @@
   take it from `marks` through `lib/portfolios/access.ts` and never from
   `excludedFromTotals`, which is the fallback for a backend without marks (v0.37.0)
 - The query cache belongs to one person: `lib/config/session-cache.ts` clears it on
-  sign-in, sign-out and expiry, and drops every figure over a portfolio that is no
+  sign-in, sign-out and expiry, also when they happen in another tab
+  (`lib/auth/auth-context.tsx`), and drops every figure over a portfolio that is no
   longer open to the reader
 - Target allocations: per-asset target % persisted in an AutomationService rule
   (rule_type `target_allocation`, configuration.targets keyed by asset UUID);

@@ -23,6 +23,11 @@ const sessionOf = (qc: QueryClient): Session => {
  */
 export function forgetSession(qc: QueryClient): void {
   sessions.delete(qc)
+  // A write under way cannot be recalled, but its callbacks belong to this cache,
+  // not to the next one.
+  for (const write of qc.getMutationCache().getAll()) {
+    write.setOptions({ ...write.options, onSuccess: undefined, onError: undefined, onSettled: undefined })
+  }
   qc.clear()
 }
 

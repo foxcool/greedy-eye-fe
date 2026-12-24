@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -25,33 +26,110 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
+interface Person {
+  authenticated: boolean;
+  email: string | null;
+  isAdmin: boolean;
+}
+
+const NOBODY: Person = { authenticated: false, email: null, isAdmin: false };
+
+const isSamePerson = (a: Person, b: { authenticated: boolean; email: string | null }) =>
+  a.authenticated === b.authenticated && a.email?.toLowerCase() === b.email?.toLowerCase();
+
+const CHANNEL = "greedy-eye-session";
+
+/**
+ * Tabs share the session cookie, so a sign-in or sign-out in one changes who all
+ * of them are. The tab where it happened tells the others, without saying who:
+ * each asks the server itself. Only that tab speaks; one that was told, or that
+ * found out on waking, stays silent, or tabs would answer each other forever.
+ */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [email, setEmail] = useState<string | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  // null: not known yet, being read.
+  const [person, setPerson] = useState<Person | null>(null);
+  // The same for code that runs between renders.
+  const current = useRef<Person | null>(null);
+  // Goes up with every change and every reading: an older reading is out of date.
+  const turn = useRef(0);
+  const channel = useRef<BroadcastChannel | null>(null);
   const router = useRouter();
   const queryClient = useQueryClient();
+
+  const show = useCallback((next: Person | null) => {
+    turn.current++;
+    current.current = next;
+    setPerson(next);
+  }, []);
+
+  const startOver = useCallback(() => {
+    forgetSession(queryClient);
+    // Rendered at once: a mounted screen holds on to its numbers after the cache
+    // is gone, and a fast answer would otherwise come before it is taken down.
+    flushSync(() => show(null));
+  }, [queryClient, show]);
+
+  const readPerson = useCallback(() => {
+    const mine = ++turn.current;
+    apiCheckAuth().then((found) => {
+      if (mine !== turn.current) return;
+      const before = current.current;
+      // A tab often wakes before the network does; that signs nobody out.
+      if (before && found.noAnswer) return;
+      if (before?.authenticated && !isSamePerson(before, found)) startOver();
+      show({ authenticated: found.authenticated, email: found.email, isAdmin: found.roles.includes("admin") });
+    });
+  }, [show, startOver]);
+
+  const tellOtherTabs = useCallback(() => channel.current?.postMessage("changed"), []);
 
   useEffect(() => {
     // The session ran out: whoever signs in next may be somebody else.
     setUnauthenticatedHandler(() => {
+      // A late refusal of a request made before the change: the reading decides.
+      if (!current.current?.authenticated) return;
       forgetSession(queryClient);
-      setIsAuthenticated(false);
-      setEmail(null);
-      setIsAdmin(false);
+      show(NOBODY);
+      tellOtherTabs();
       router.replace("/login");
     });
-  }, [router, queryClient]);
+  }, [router, queryClient, show, tellOtherTabs]);
 
   useEffect(() => {
-    apiCheckAuth().then(({ authenticated, email: verifiedEmail, roles }) => {
-      setIsAuthenticated(authenticated);
-      setEmail(verifiedEmail);
-      setIsAdmin(roles.includes("admin"));
-      setIsLoading(false);
-    });
-  }, []);
+    readPerson();
+  }, [readPerson]);
+
+  useEffect(() => {
+    // Nobody signs in with a fixed user, so there is nothing to follow.
+    if (process.env.NEXT_PUBLIC_MOCK_USER_ID) return;
+
+    if (typeof BroadcastChannel !== "undefined") {
+      channel.current = new BroadcastChannel(CHANNEL);
+      channel.current.onmessage = () => {
+        startOver();
+        readPerson();
+      };
+    }
+    // A sleeping tab misses messages.
+    const onWake = () => {
+      if (document.visibilityState === "visible") readPerson();
+    };
+    document.addEventListener("visibilitychange", onWake);
+    window.addEventListener("online", onWake);
+    return () => {
+      channel.current?.close();
+      channel.current = null;
+      document.removeEventListener("visibilitychange", onWake);
+      window.removeEventListener("online", onWake);
+    };
+  }, [readPerson, startOver]);
+
+  function signedIn(email: string) {
+    // Here as well as on the way out: a session can also end in another tab.
+    forgetSession(queryClient);
+    show({ authenticated: true, email, isAdmin: false });
+    tellOtherTabs();
+  }
 
   async function login(userEmail: string, password: string) {
     const res = await apiLogin(userEmail, password);
@@ -60,13 +138,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error((body as { message?: string }).message || "Invalid credentials");
     }
     const body = await res.json().catch(() => ({}));
-    // Here as well as on the way out: a session can also end in another tab.
-    forgetSession(queryClient);
-    setIsAdmin(false);
-    setEmail((body as { email?: string }).email || userEmail);
-    setIsAuthenticated(true);
+    signedIn((body as { email?: string }).email || userEmail);
     // Roles come from Verify, not the login response.
-    apiCheckAuth().then(({ roles }) => setIsAdmin(roles.includes("admin")));
+    const mine = turn.current;
+    apiCheckAuth().then(({ roles }) => {
+      if (mine === turn.current && current.current) show({ ...current.current, isAdmin: roles.includes("admin") });
+    });
   }
 
   async function register(userEmail: string, password: string) {
@@ -76,19 +153,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error((body as { message?: string }).message || "Registration failed");
     }
     const body = await res.json().catch(() => ({}));
-    forgetSession(queryClient);
-    setIsAdmin(false);
-    setEmail((body as { email?: string }).email || userEmail);
-    setIsAuthenticated(true);
+    signedIn((body as { email?: string }).email || userEmail);
   }
 
   async function logout() {
     await apiLogout();
     forgetSession(queryClient);
-    setIsAuthenticated(false);
-    setEmail(null);
-    setIsAdmin(false);
+    show(NOBODY);
+    tellOtherTabs();
   }
+
+  const { authenticated: isAuthenticated, email, isAdmin } = person ?? NOBODY;
+  const isLoading = person === null;
 
   return (
     <AuthContext.Provider value={{ isAuthenticated, isLoading, email, isAdmin, login, register, logout }}>

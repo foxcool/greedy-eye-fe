@@ -1,3 +1,5 @@
+import { currentSession, refreshSession, type AuthCheckResult } from '@/lib/auth/api'
+
 interface ApiClientOptions {
   baseURL?: string
   headers?: HeadersInit
@@ -20,17 +22,47 @@ class ApiError extends Error {
   }
 }
 
-// Allows the auth layer to register a redirect handler that uses Next.js router
-// (which respects basePath). Falls back to window.location if not set.
-let unauthenticatedHandler: (() => void) | null = null
-
-export function setUnauthenticatedHandler(handler: () => void) {
-  unauthenticatedHandler = handler
+/** The answer to a request made before the person changed. It is nobody's: neither shown nor acted on. */
+class OutlivedSessionError extends ApiError {
+  constructor() {
+    super(401, 'The session this request belongs to is over')
+    this.name = 'OutlivedSessionError'
+  }
 }
 
+/** Call before a request; what it returns throws if the person has changed since. */
+export function sessionGuard(): () => void {
+  const session = currentSession()
+  return () => {
+    if (session !== currentSession()) throw new OutlivedSessionError()
+  }
+}
+
+/** What the client learns about the session on the way, for the auth layer to act on. */
+interface SessionHandlers {
+  /** Nobody is signed in any more. */
+  ended: () => void
+  /** The token was renewed, and this is whose session it is. */
+  renewed: (found: AuthCheckResult) => void
+  /** The backend will not serve this person at all. */
+  emailTaken: () => void
+}
+let sessionHandlers: SessionHandlers | null = null
+
+export function setSessionHandlers(handlers: SessionHandlers) {
+  sessionHandlers = handlers
+}
+
+// shortcut: known by its text, as the refusal has no code of its own; replace when the backend gives it one (personal-z6k8).
+const isEmailTaken = (error: unknown) =>
+  error instanceof ApiError &&
+  (error.response as { code?: string } | undefined)?.code === 'failed_precondition' &&
+  error.message.startsWith('this email already belongs to another account')
+
 function redirectToLogin() {
-  if (unauthenticatedHandler) {
-    unauthenticatedHandler()
+  if (sessionHandlers) {
+    // Uses the Next.js router, which respects basePath.
+    sessionHandlers.ended()
   } else if (typeof window !== 'undefined') {
     window.location.href = '/login'
   }
@@ -89,18 +121,36 @@ class ApiClient {
   // No retries here: that is TanStack Query's job, the only layer that knows a
   // read from a write (see query-client.ts). The one re-send is after a 401
   // refresh — the server rejected the call without running it, so it is safe
-  // even for a write.
+  // even for a write, as long as the same person is signed in.
   private async fetchWithRefresh<T>(url: string, options: RequestInit, timeoutMs?: number): Promise<T> {
+    const checkSession = sessionGuard()
+    const send = async () => {
+      try {
+        const answer = await this.doFetch<T>(url, options, timeoutMs)
+        checkSession()
+        return answer
+      } catch (error) {
+        checkSession()
+        if (isEmailTaken(error)) sessionHandlers?.emailTaken()
+        throw error
+      }
+    }
     try {
-      return await this.doFetch<T>(url, options, timeoutMs)
+      return await send()
     } catch (error) {
-      if (!(error instanceof ApiError && error.status === 401)) throw error
+      if (error instanceof OutlivedSessionError || !(error instanceof ApiError && error.status === 401)) throw error
 
-      const { refreshToken } = await import('@/lib/auth/api')
-      if (await refreshToken()) return this.doFetch<T>(url, options, timeoutMs)
-      // Refresh failed — redirect to login via registered handler (respects basePath)
-      redirectToLogin()
-      throw error
+      const found = await refreshSession()
+      checkSession()
+      if (found.noAnswer) throw new ApiError(503, 'The sign-in service did not answer. Try again in a moment.')
+      if (!found.authenticated) {
+        redirectToLogin()
+        throw error
+      }
+      // Starts a new session if it is another person's.
+      sessionHandlers?.renewed(found)
+      checkSession()
+      return send()
     }
   }
 
@@ -172,5 +222,5 @@ class ApiClient {
 
 // Singleton instance
 export const apiClient = new ApiClient()
-export { ApiError }
+export { ApiError, OutlivedSessionError }
 export type { ApiClientOptions, RequestOptions }

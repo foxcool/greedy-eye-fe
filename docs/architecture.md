@@ -245,13 +245,27 @@ price RPC exists.
 
 ```
 1. Any RPC → 401 (first attempt only)
-2. apiClient calls refreshToken() → POST /auth.v1.AuthService/Refresh
-3. Refresh ok  → the original request is retried once
-   Refresh fails → redirectToLogin() via the registered Next.js router handler,
-   so basePath is respected, and the error is rethrown
+2. apiClient calls refreshSession() → POST /auth.v1.AuthService/Refresh, then
+   Verify: whose session was renewed
+3. Same person    → the original request is sent once more
+   Another person → the tab starts over as that person; the request is dropped
+   Refused        → the session ended: the registered handler leads to /login
+   No answer      → an ordinary request error; the session and the screen stay
 ```
 
-`refreshToken()` is **single-flight**: parallel callers await one shared promise.
+Only a refusal by the auth service ends a session. A network error, a 5xx or a
+proxy's 429 says nothing about it.
+
+A request belongs to the session it was made in. `forgetSession()` starts a new
+one whenever the person may have changed, and whatever comes back for the old one
+ends as `OutlivedSessionError`: not repeated, not shown, not taken for a refusal
+of the new session.
+
+A sign-out counts only when the service confirms it; otherwise the person stays
+in, with a message that does not go away by itself. An email the backend knows
+under another account (`failed_precondition`) replaces every page with one screen.
+
+`refreshSession()` is **single-flight**: parallel callers await one shared promise.
 This is not an optimisation. Psina rotates refresh tokens — a successful Refresh
 revokes the presented one, and replaying a revoked token trips reuse detection,
 which kills the whole token family and logs the user out. On load, the auth check

@@ -141,7 +141,7 @@ src/
     │   ├── adapters.ts         # Backend → RawHolding conversion
     │   └── backend-types.ts    # TypeScript types for backend responses
     ├── auth/
-    │   ├── api.ts              # login/logout/checkAuth/refreshToken
+    │   ├── api.ts              # login/logout/checkAuth/refreshSession
     │   ├── pat-api.ts          # psina PAT create/list/revoke (cookie session)
     │   └── auth-context.tsx    # useAuth() hook
     ├── portfolio-scope.tsx     # PortfolioScopeProvider — scopes usePortfolio by id
@@ -170,7 +170,7 @@ Browser → Traefik → psina /verify (forwardAuth)
                     → eye (backend)
 ```
 - Local dev with `NEXT_PUBLIC_MOCK_USER_ID`: injects header directly, no psina needed
-- Token TTL: 15min. client.ts auto-calls `/auth.v1.AuthService/Refresh` on 401
+- Token TTL: 15min. client.ts auto-calls `/auth.v1.AuthService/Refresh` on 401; only a refused refresh ends the session
 
 ## Data Flow (use-portfolio.ts)
 

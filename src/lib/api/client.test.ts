@@ -1,15 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient, ApiError } from './client'
 
-const refreshToken = vi.fn()
-vi.mock('@/lib/auth/api', () => ({ refreshToken: () => refreshToken() }))
+const refreshSession = vi.fn()
+vi.mock('@/lib/auth/api', () => ({ currentSession: () => 0, refreshSession: () => refreshSession() }))
+const RENEWED = { authenticated: true, email: 'ann@demo.test', roles: [] }
 
 function respond(status: number, body: unknown = {}) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
 beforeEach(() => {
-  refreshToken.mockReset()
+  refreshSession.mockReset()
 })
 
 // The client never retries (see query-client.ts); its one re-send follows a
@@ -23,19 +24,19 @@ describe('ApiClient sending', () => {
 
   it('refreshes on 401 and re-sends once', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(respond(401)).mockResolvedValueOnce(respond(200, { ok: true }))
-    refreshToken.mockResolvedValue(true)
+    refreshSession.mockResolvedValue(RENEWED)
 
     await expect(apiClient.post('/rpc', {})).resolves.toEqual({ ok: true })
-    expect(refreshToken).toHaveBeenCalledTimes(1)
+    expect(refreshSession).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 
   it('does not refresh twice when the re-sent call is still 401', async () => {
     vi.mocked(fetch).mockResolvedValue(respond(401))
-    refreshToken.mockResolvedValue(true)
+    refreshSession.mockResolvedValue(RENEWED)
 
     await expect(apiClient.post('/rpc', {})).rejects.toMatchObject({ status: 401 })
-    expect(refreshToken).toHaveBeenCalledTimes(1)
+    expect(refreshSession).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 })

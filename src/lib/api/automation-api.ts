@@ -12,12 +12,17 @@ export interface ListRulesOptions {
   ruleType?: string
 }
 
+const RULES_PAGE_SIZE = 500
+// Stops a token that never ends, not a large list.
+const RULES_MAX_PAGES = 50
+
 // Backend pages default to a small size — follow nextPageToken to fetch everything.
+// Past the page limit it throws instead of silently returning a truncated list.
 export async function listRules(opts: ListRulesOptions = {}): Promise<Rule[]> {
   const all: Rule[] = []
   let pageToken: string | undefined
-  for (let page = 0; page < 50; page++) {
-    const body: Record<string, unknown> = { pageSize: 500 }
+  for (let page = 0; page < RULES_MAX_PAGES; page++) {
+    const body: Record<string, unknown> = { pageSize: RULES_PAGE_SIZE }
     if (opts.portfolioId) body['portfolioId'] = opts.portfolioId
     if (opts.ruleType) body['ruleType'] = opts.ruleType
     if (pageToken) body['pageToken'] = pageToken
@@ -27,10 +32,10 @@ export async function listRules(opts: ListRulesOptions = {}): Promise<Rule[]> {
       body
     )
     all.push(...(res.rules ?? []))
-    if (!res.nextPageToken) break
+    if (!res.nextPageToken) return all
     pageToken = res.nextPageToken
   }
-  return all
+  throw new Error(`more than ${RULES_MAX_PAGES * RULES_PAGE_SIZE} rules: the list would be incomplete`)
 }
 
 export async function getRule(id: string): Promise<Rule> {

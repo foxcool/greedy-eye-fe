@@ -1,4 +1,4 @@
-import { currentSession, refreshSession, type AuthCheckResult } from '@/lib/auth/api'
+import { currentSession, refreshSession, shownUserHeader, type AuthCheckResult } from '@/lib/auth/api'
 
 interface ApiClientOptions {
   baseURL?: string
@@ -31,7 +31,7 @@ class OutlivedSessionError extends ApiError {
 }
 
 /** Call before a request; what it returns throws if the person has changed since. */
-export function sessionGuard(): () => void {
+function sessionGuard(): () => void {
   const session = currentSession()
   return () => {
     if (session !== currentSession()) throw new OutlivedSessionError()
@@ -126,7 +126,7 @@ class ApiClient {
     const checkSession = sessionGuard()
     const send = async () => {
       try {
-        const answer = await this.doFetch<T>(url, options, timeoutMs)
+        const answer = await this.doFetch<T>(url, { ...options, headers: { ...options.headers, ...shownUserHeader() } }, timeoutMs)
         checkSession()
         return answer
       } catch (error) {
@@ -222,5 +222,5 @@ class ApiClient {
 
 // Singleton instance
 export const apiClient = new ApiClient()
-export { ApiError, OutlivedSessionError }
+export { ApiClient, ApiError, OutlivedSessionError }
 export type { ApiClientOptions, RequestOptions }

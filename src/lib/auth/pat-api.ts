@@ -6,9 +6,10 @@
 // these calls rely on credentials:'include' (psina reads the session from the
 // cookie). int64 fields arrive as JSON strings; 0 means "never".
 
-import { sessionGuard } from '@/lib/api/client'
+import { ApiClient } from '@/lib/api/client'
 
-const AUTH_BASE = '/auth.v1.AuthService'
+// psina is always on the page's own origin, wherever the backend is.
+const psina = new ApiClient({ baseURL: '' })
 
 export interface PersonalAccessToken {
   id: string
@@ -49,21 +50,7 @@ function toPAT(raw: RawPAT): PersonalAccessToken {
   }
 }
 
-async function authPost<T>(method: string, body: unknown): Promise<T> {
-  const checkSession = sessionGuard()
-  const res = await fetch(`${AUTH_BASE}/${method}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    credentials: 'include',
-  })
-  checkSession()
-  if (!res.ok) {
-    const detail = (await res.json().catch(() => ({}))) as { message?: string }
-    throw new Error(detail.message || `PAT ${method} failed (HTTP ${res.status})`)
-  }
-  return (await res.json().catch(() => ({}))) as T
-}
+const authPost = <T>(method: string, body: unknown) => psina.post<T>(`/auth.v1.AuthService/${method}`, body)
 
 export async function createPAT(name: string, expiresAt = 0): Promise<CreatedPAT> {
   const res = await authPost<{ token?: string; pat?: RawPAT }>(

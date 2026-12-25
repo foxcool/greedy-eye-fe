@@ -9,6 +9,7 @@ import {
   login as apiLogin,
   logout as apiLogout,
   register as apiRegister,
+  setShownUser,
   type AuthCheckResult,
 } from "./api";
 import { setSessionHandlers } from "@/lib/api/client";
@@ -32,14 +33,17 @@ const AuthContext = createContext<AuthState | null>(null);
 
 interface Person {
   authenticated: boolean;
+  userId: string | null;
   email: string | null;
   isAdmin: boolean;
 }
 
-const NOBODY: Person = { authenticated: false, email: null, isAdmin: false };
+const NOBODY: Person = { authenticated: false, userId: null, email: null, isAdmin: false };
 
-const isSamePerson = (a: Person, b: { authenticated: boolean; email: string | null }) =>
-  a.authenticated === b.authenticated && a.email?.toLowerCase() === b.email?.toLowerCase();
+// By id: an account may have no email. By email only while an id is not known yet.
+const isSamePerson = (a: Person, b: AuthCheckResult) =>
+  a.authenticated === b.authenticated &&
+  (a.userId && b.userId ? a.userId === b.userId : a.email?.toLowerCase() === b.email?.toLowerCase());
 
 const CHANNEL = "greedy-eye-session";
 
@@ -64,6 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const show = useCallback((next: Person | null) => {
     turn.current++;
     current.current = next;
+    setShownUser(next?.userId ?? null);
     setPerson(next);
   }, []);
 
@@ -83,7 +88,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const follow = useCallback((found: AuthCheckResult) => {
     const before = current.current;
     if (before?.authenticated && !isSamePerson(before, found)) startOver();
-    show({ authenticated: found.authenticated, email: found.email, isAdmin: found.roles.includes("admin") });
+    const { authenticated, userId, email, roles } = found;
+    show({ authenticated, userId, email, isAdmin: roles.includes("admin") });
   }, [show, startOver]);
 
   const readPerson = useCallback(() => {
@@ -109,9 +115,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         tellOtherTabs();
         router.replace("/login");
       },
-      renewed: (found) => {
-        if (current.current?.authenticated && !isSamePerson(current.current, found)) follow(found);
-      },
+      renewed: follow,
       emailTaken: () => setEmailTaken(true),
     });
   }, [router, forget, show, follow, tellOtherTabs]);
@@ -145,11 +149,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [readPerson, startOver]);
 
-  function signedIn(email: string) {
+  async function signedIn(email: string) {
     // Here as well as on the way out: a session can also end in another tab.
     forget();
-    show({ authenticated: true, email, isAdmin: false });
     tellOtherTabs();
+    const mine = ++turn.current;
+    // Only Verify gives the id and the roles.
+    const found = await apiCheckAuth();
+    if (mine !== turn.current) return;
+    follow(found.noAnswer ? { authenticated: true, userId: null, email, roles: [] } : found);
   }
 
   async function login(userEmail: string, password: string) {
@@ -159,12 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error((body as { message?: string }).message || "Invalid credentials");
     }
     const body = await res.json().catch(() => ({}));
-    signedIn((body as { email?: string }).email || userEmail);
-    // Roles come from Verify, not the login response.
-    const mine = turn.current;
-    apiCheckAuth().then(({ roles }) => {
-      if (mine === turn.current && current.current) show({ ...current.current, isAdmin: roles.includes("admin") });
-    });
+    await signedIn((body as { email?: string }).email || userEmail);
   }
 
   async function register(userEmail: string, password: string) {
@@ -174,7 +177,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error((body as { message?: string }).message || "Registration failed");
     }
     const body = await res.json().catch(() => ({}));
-    signedIn((body as { email?: string }).email || userEmail);
+    await signedIn((body as { email?: string }).email || userEmail);
   }
 
   async function logout() {

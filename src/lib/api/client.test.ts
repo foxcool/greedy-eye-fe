@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient, ApiError } from './client'
 
 const refreshSession = vi.fn()
-vi.mock('@/lib/auth/api', () => ({ currentSession: () => 0, refreshSession: () => refreshSession() }))
-const RENEWED = { authenticated: true, email: 'ann@demo.test', roles: [] }
+vi.mock('@/lib/auth/api', () => ({ currentSession: () => 0, refreshSession: () => refreshSession(), shownUserHeader: () => ({}) }))
+const RENEWED = { authenticated: true, userId: 'ann', email: 'ann@demo.test', roles: [] }
 
 function respond(status: number, body: unknown = {}) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })

@@ -465,8 +465,8 @@ Targets, not measurements — no budget is enforced in CI yet.
 3. **`excludedCount` is not surfaced in the overview** — quarantined holdings are
    visible on the portfolio page, but the aggregate view does not say the sum
    excludes anything
-4. **Dead code**: `src/lib/types/{api,enums,models}.ts`, `src/lib/types/openapi-v3.yaml`
-   and `src/components/layout/{header,sidebar}.tsx` have zero importers
+4. **Dead code**: `src/lib/types/{api,enums,models}.ts` and `src/lib/types/openapi-v3.yaml`
+   have zero importers
 5. **No error boundaries** — a render error takes the subtree down
 6. **No i18n** — English only
 7. **Known UI bugs** (tracked in beads): the Sync button stays "Syncing…" until

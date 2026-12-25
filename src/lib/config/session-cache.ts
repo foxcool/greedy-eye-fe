@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { SharedPortfolios } from '@/lib/api/access-api'
+import { startNewSession } from '@/lib/auth/api'
 import { inRunway, inTotal } from '@/lib/portfolios/access'
 
 /**
@@ -19,9 +20,11 @@ const sessionOf = (qc: QueryClient): Session => {
 
 /**
  * Forget everything read so far. Called whenever the person may change: the next
- * one must not be shown a single answer given to the last.
+ * one must not be shown a single answer given to the last. Requests still under
+ * way are disowned too.
  */
 export function forgetSession(qc: QueryClient): void {
+  startNewSession()
   sessions.delete(qc)
   // A write under way cannot be recalled, but its callbacks belong to this cache,
   // not to the next one.

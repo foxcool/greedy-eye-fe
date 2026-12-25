@@ -28,13 +28,18 @@ export async function register(email: string, password: string): Promise<Respons
   });
 }
 
-export async function logout(): Promise<Response> {
-  return fetch(`${AUTH_BASE}/Logout`, {
+/** Throws unless the service ended the session: until then the person is still signed in. */
+export async function logout(): Promise<void> {
+  // A fixed user has no session to end.
+  if (process.env.NEXT_PUBLIC_MOCK_USER_ID) return;
+  const res = await fetch(`${AUTH_BASE}/Logout`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: "{}",
     credentials: "include",
+    signal: AbortSignal.timeout(10_000),
   });
+  if (!res.ok) throw new Error(`Logout failed: HTTP ${res.status}`);
 }
 
 export interface AuthCheckResult {
@@ -71,12 +76,7 @@ export async function checkAuth(): Promise<AuthCheckResult> {
       return { authenticated: true, email: body.email ?? null, roles: body.roles ?? [] }
     }
     // Access token expired — attempt silent refresh via refresh cookie
-    if (res.status === 401) {
-      const outcome = await refreshOnce()
-      // Re-verify to pick up the email after the refresh
-      if (outcome === "renewed") return checkAuthOnce()
-      return outcome === "refused" ? UNAUTHENTICATED : NO_ANSWER
-    }
+    if (res.status === 401) return refreshSession()
     return refused(res.status) ? UNAUTHENTICATED : NO_ANSWER
   } catch {
     return NO_ANSWER
@@ -109,23 +109,34 @@ async function checkAuthOnce(): Promise<AuthCheckResult> {
 // coalescing, they would each POST /Refresh with the same cookie, so the first
 // rotates it and the rest replay the now-revoked token and kill the session.
 // Sharing one in-flight promise means exactly one rotation happens per burst.
-let inflightRefresh: Promise<RefreshOutcome> | null = null
+let inflightRefresh: Promise<AuthCheckResult> | null = null
 
-type RefreshOutcome = "renewed" | "refused" | "no answer"
+// Goes up whenever the person may have changed: what was asked before that is
+// not answered to whoever is here now.
+let session = 0
+export const currentSession = () => session
 
-export async function refreshToken(): Promise<boolean> {
-  return (await refreshOnce()) === "renewed"
+export function startNewSession(): void {
+  session++
+  // Its answer is about the session before.
+  inflightRefresh = null
 }
 
-function refreshOnce(): Promise<RefreshOutcome> {
+/**
+ * Renew the session and say whose it is: tabs share the cookie, so it may belong
+ * to somebody who signed in elsewhere meanwhile. Only a refusal means that nobody
+ * is signed in; without an answer the session may well be alive.
+ */
+export function refreshSession(): Promise<AuthCheckResult> {
   if (inflightRefresh) return inflightRefresh
-  inflightRefresh = doRefresh().finally(() => {
-    inflightRefresh = null
+  const refresh = doRefresh().finally(() => {
+    if (inflightRefresh === refresh) inflightRefresh = null
   })
-  return inflightRefresh
+  inflightRefresh = refresh
+  return refresh
 }
 
-async function doRefresh(): Promise<RefreshOutcome> {
+async function doRefresh(): Promise<AuthCheckResult> {
   try {
     // Psina reads refresh_token from psina_refresh cookie (body field empty → cookie fallback)
     const res = await fetch(`${AUTH_BASE}/Refresh`, {
@@ -134,9 +145,11 @@ async function doRefresh(): Promise<RefreshOutcome> {
       body: "{}",
       credentials: "include",
     });
-    if (res.ok) return "renewed"
-    return res.status < 500 ? "refused" : "no answer"
+    if (res.ok) return checkAuthOnce()
+    // 400: there is no refresh cookie. Any other 4xx, such as a proxy's 429, is
+    // not a verdict on the session.
+    return res.status === 400 || refused(res.status) ? UNAUTHENTICATED : NO_ANSWER
   } catch {
-    return "no answer"
+    return NO_ANSWER
   }
 }

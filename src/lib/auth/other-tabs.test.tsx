@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEffect } from 'react'
-import { act, render, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { apiClient } from '@/lib/api/client'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { toast, Toaster } from 'sonner'
+import { apiClient, OutlivedSessionError } from '@/lib/api/client'
+import { makeQueryClient } from '@/lib/config/query-client'
 import { AuthProvider, useAuth } from './auth-context'
+import { createPAT } from './pat-api'
 import { ProtectedRoute } from './protected-route'
+import { SignOutButton } from './sign-out-button'
 
 const replace = vi.fn()
 const router = { replace }
@@ -33,6 +37,11 @@ let session: string | null
 let accessExpired: boolean
 let offline: boolean
 let admins: string[]
+/** Calls that fail: with a status, or without any answer. */
+let failing: Record<string, number | 'network'>
+/** Whose session each write was carried out in. */
+let written: string[]
+let emailTaken: string[]
 /** Set to answer a call later than the server decided it. */
 let hold: ((path: string) => Promise<void> | undefined) | undefined
 const calls = (method: string) => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith(`/${method}`)).length
@@ -44,6 +53,9 @@ function answer(path: string, body: { email?: string }): Response {
   if (!session) return refusal
   if (path === 'Refresh') { accessExpired = false; return Response.json({}) }
   if (accessExpired) return refusal
+  if (emailTaken.includes(session) && path !== 'Verify') return Response.json(
+    { code: 'failed_precondition', message: 'this email already belongs to another account, contact the administrator' }, { status: 400 })
+  if (path === 'Write') written.push(session)
   if (path === 'Verify') return Response.json({ email: session, roles: admins.includes(session) ? ['admin'] : [] })
   return Response.json({ total: TOTALS[session] })
 }
@@ -55,6 +67,9 @@ beforeEach(() => {
   accessExpired = false
   offline = false
   admins = [ANN]
+  failing = {}
+  written = []
+  emailTaken = []
   hold = undefined
   replace.mockReset()
   vi.stubGlobal('BroadcastChannel', FakeChannel)
@@ -63,18 +78,21 @@ beforeEach(() => {
   vi.mocked(fetch).mockImplementation(async (input, init) => {
     if (offline) throw new TypeError('Failed to fetch')
     const path = String(input).split('/').pop()!
-    const res = answer(path, JSON.parse(String(init?.body ?? '{}')))
+    const failure = failing[path]
+    if (failure === 'network') throw new TypeError('Failed to fetch')
+    const res = failure ? new Response('{}', { status: failure }) : answer(path, JSON.parse(String(init?.body ?? '{}')))
     await hold?.(path)
     return res
   })
 })
 afterEach(() => { vi.unstubAllEnvs() })
 
+const write = () => apiClient.post('/eye.v1.PortfolioService/Write', {})
 const readTotal = () => apiClient.post<{ total: number }>('/eye.v1.PortfolioService/Total', {})
 
 function Page() {
   const { email, isAdmin } = useAuth()
-  return <><p>{`${email} ${isAdmin ? 'admin' : 'reader'}`}</p>{TOTAL}</>
+  return <><p>{`${email} ${isAdmin ? 'admin' : 'reader'}`}</p><SignOutButton />{TOTAL}</>
 }
 function Total() {
   const { data } = useQuery({ queryKey: ['portfolio'], queryFn: readTotal, retry: false, staleTime: Infinity })
@@ -86,7 +104,7 @@ function Total() {
 const TOTAL = <Total />
 
 function openTab() {
-  const client = new QueryClient()
+  const client = makeQueryClient()
   const seen: { auth?: ReturnType<typeof useAuth> } = {}
   function Probe() {
     const auth = useAuth()
@@ -134,7 +152,7 @@ describe('a change made in another tab', () => {
   it('the session ran out there: signed out here', async () => {
     const [here] = [await annsTab(), await annsTab()]
     session = null
-    // The handler belongs to the tab opened last.
+    // The handlers belong to the tab opened last.
     await act(async () => { await readTotal().catch(() => {}) })
     await here.ui.findByText('out')
     expect(posted).toHaveLength(1)
@@ -304,7 +322,8 @@ describe('the same person', () => {
     await act(async () => { await readTotal() })
     await settle()
     expect(calls('Refresh')).toBe(1)
-    expect(calls('Verify')).toBe(verified)
+    // One, to learn whose session was renewed.
+    expect(calls('Verify') - verified).toBe(1)
     expect(posted).toHaveLength(0)
     for (const tab of [here, there]) expect(tab.client.getQueryData(['portfolio'])).toEqual({ total: 31000 })
   })
@@ -354,5 +373,164 @@ describe('where there is nothing to follow, or nothing to follow it with', () =>
     session = BOB
     await wake()
     await shows(tab, BOB, 7, 'reader')
+  })
+})
+
+describe('only a refusal ends the session', () => {
+  it.each([
+    ['Refresh', 500], ['Refresh', 429], ['Refresh', 'network'], ['Verify', 503],
+  ] as const)('%s answering %s fails the request and leaves every tab as it is', async (call, how) => {
+    const tabs = [await annsTab(), await annsTab()]
+    const screens = tabs.map((tab) => tab.ui.getByText('total 31000'))
+    accessExpired = true
+    failing[call] = how
+    await act(async () => { await expect(write()).rejects.toMatchObject({ status: 503, message: expect.stringMatching(/did not answer/) }) })
+    await settle()
+    tabs.forEach((tab, i) => expect(tab.ui.getByText('total 31000')).toBe(screens[i]))
+    expect(posted).toHaveLength(0)
+    expect(replace).not.toHaveBeenCalled()
+    expect(written).toEqual([])
+
+    failing = {}
+    await act(async () => { await write() })
+    expect(written).toEqual([ANN])
+  })
+
+  it('no refresh token left is a refusal', async () => {
+    const tab = await annsTab()
+    accessExpired = true
+    failing.Refresh = 400
+    await act(async () => { await write().catch(() => {}) })
+    expect(tab.ui.getByText('out')).toBeInTheDocument()
+  })
+})
+
+describe('a request that outlived its session', () => {
+  const outlived = (request: Promise<unknown>) => expect(request).rejects.toBeInstanceOf(OutlivedSessionError)
+
+  it.each([['write', write], ['read', readTotal]])('a %s is not repeated when the renewed session is another person\'s', async (_, request) => {
+    const tab = await annsTab()
+    accessExpired = true
+    // Bob signed in next to it, and the message has not come yet.
+    hold = async (path) => { if (path.match(/Write|Total/) && accessExpired) session = BOB }
+    const sent = () => calls('Write') + calls('Total')
+    const before = sent()
+    await act(() => outlived(request()))
+    // The one refused, and for the new person's page its own read.
+    await shows(tab, BOB, 7, 'reader')
+    expect(sent() - before).toBe(2)
+    expect(written).toEqual([])
+    expect(posted).toHaveLength(0)
+  })
+
+  it('is not repeated when the change is heard of during the refresh', async () => {
+    const [there, here] = [await annsTab(), await annsTab()]
+    accessExpired = true
+    const refresh = gate()
+    hold = (path) => (path === 'Refresh' ? refresh.wait : undefined)
+    const late = outlived(write())
+    await settle()
+    await signIn(there, BOB)
+    await refresh.release()
+    await act(() => late)
+    await shows(here, BOB, 7, 'reader')
+    expect(written).toEqual([])
+  })
+
+  it('refused late, it does not sign out whoever came after in the same tab', async () => {
+    const [neighbour, tab] = [await annsTab(), await annsTab()]
+    session = null
+    const refresh = gate()
+    hold = (path) => (path === 'Refresh' ? refresh.wait : undefined)
+    const late = outlived(write())
+    await settle()
+    hold = undefined
+    await act(() => tab.seen.auth!.logout())
+    await signIn(tab, BOB)
+    const said = posted.length
+    await refresh.release()
+    await act(() => late)
+    await settle()
+    for (const each of [tab, neighbour]) await shows(each, BOB, 7, 'reader')
+    expect(posted).toHaveLength(said)
+  })
+
+  it('leaves its refresh behind: the next session makes its own', async () => {
+    const tab = await annsTab()
+    session = null
+    const refresh = gate()
+    hold = (path) => (path === 'Refresh' ? refresh.wait : undefined)
+    const late = outlived(write())
+    await settle()
+    hold = undefined
+    await signIn(tab, BOB)
+    accessExpired = true
+    await act(async () => { await write() })
+    expect(written).toEqual([BOB])
+    await refresh.release()
+    await act(() => late)
+  })
+
+  it.each([
+    ['a call', () => write(), 'Write'],
+    ['a token request', () => createPAT('mcp'), 'CreatePersonalAccessToken'],
+  ])('%s gives its answer to nobody, and shows no error', async (_, request, path) => {
+    const tab = await annsTab()
+    const error = vi.spyOn(toast, 'error')
+    const answered = gate()
+    hold = (asked) => (asked === path ? answered.wait : undefined)
+    const late = outlived(tab.client.getMutationCache().build(tab.client, { mutationFn: request }).execute(undefined))
+    await settle()
+    await signIn(tab, BOB)
+    await answered.release()
+    await act(() => late)
+    expect(error).not.toHaveBeenCalled()
+  })
+})
+
+describe('signing out', () => {
+  const press = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign out' })) })
+
+  it.each([500, 'network'] as const)('that failed (%s) says so, keeps the person in, and can be repeated', async (how) => {
+    const tab = await annsTab()
+    render(<Toaster theme="light" />)
+    failing.Logout = how
+    await press()
+    expect(await screen.findByText('You are still signed in')).toBeInTheDocument()
+    await shows(tab, ANN, 31000, 'admin')
+    expect(replace).not.toHaveBeenCalled()
+    expect(posted).toHaveLength(0)
+
+    failing = {}
+    await press()
+    await tab.ui.findByText('out')
+    expect(replace).toHaveBeenCalledWith('/login')
+    await vi.waitFor(() => expect(screen.queryByText('You are still signed in')).toBeNull())
+  })
+})
+
+describe('an email that belongs to another account', () => {
+  it('is one screen instead of the page, with a way out for the next person', async () => {
+    emailTaken = [ANN]
+    const tab = openTab()
+    await tab.ui.findByRole('heading', { name: 'This account cannot be used here' })
+    expect(tab.ui.getByText(new RegExp(ANN))).toBeInTheDocument()
+    expect(tab.ui.queryByText(/^total/)).toBeNull()
+
+    await wake()
+    await settle()
+    expect(tab.ui.getByRole('heading')).toBeInTheDocument()
+
+    await act(async () => { fireEvent.click(tab.ui.getByRole('button', { name: 'Sign out' })) })
+    await tab.ui.findByText('out')
+    await signIn(tab, BOB)
+    await shows(tab, BOB, 7, 'reader')
+  })
+
+  it('is not any other refusal', async () => {
+    const tab = await annsTab()
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ code: 'failed_precondition', message: 'asset is in use' }, { status: 400 }))
+    await act(async () => { await write().catch(() => {}) })
+    await shows(tab, ANN, 31000, 'admin')
   })
 })

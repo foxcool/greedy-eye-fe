@@ -9,8 +9,9 @@ import {
   login as apiLogin,
   logout as apiLogout,
   register as apiRegister,
+  type AuthCheckResult,
 } from "./api";
-import { setUnauthenticatedHandler } from "@/lib/api/client";
+import { setSessionHandlers } from "@/lib/api/client";
 import { forgetSession } from "@/lib/config/session-cache";
 
 interface AuthState {
@@ -19,8 +20,11 @@ interface AuthState {
   email: string | null;
   // From psina Verify; role-gated UI only — the backend enforces the real check.
   isAdmin: boolean;
+  // The backend knows this email under another account and serves nothing.
+  emailTaken: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
+  /** Throws when the sign-out did not happen; the person is then still signed in. */
   logout: () => Promise<void>;
 }
 
@@ -48,7 +52,8 @@ const CHANNEL = "greedy-eye-session";
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   // null: not known yet, being read.
   const [person, setPerson] = useState<Person | null>(null);
-  // The same for code that runs between renders.
+  const [emailTaken, setEmailTaken] = useState(false);
+  // The same person for code that runs between renders.
   const current = useRef<Person | null>(null);
   // Goes up with every change and every reading: an older reading is out of date.
   const turn = useRef(0);
@@ -62,38 +67,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setPerson(next);
   }, []);
 
-  const startOver = useCallback(() => {
+  const forget = useCallback(() => {
     forgetSession(queryClient);
+    setEmailTaken(false);
+  }, [queryClient]);
+
+  const startOver = useCallback(() => {
+    forget();
     // Rendered at once: a mounted screen holds on to its numbers after the cache
     // is gone, and a fast answer would otherwise come before it is taken down.
     flushSync(() => show(null));
-  }, [queryClient, show]);
+  }, [forget, show]);
+
+  /** Show who the server says is signed in, starting over if it is another person. */
+  const follow = useCallback((found: AuthCheckResult) => {
+    const before = current.current;
+    if (before?.authenticated && !isSamePerson(before, found)) startOver();
+    show({ authenticated: found.authenticated, email: found.email, isAdmin: found.roles.includes("admin") });
+  }, [show, startOver]);
 
   const readPerson = useCallback(() => {
     const mine = ++turn.current;
     apiCheckAuth().then((found) => {
       if (mine !== turn.current) return;
-      const before = current.current;
       // A tab often wakes before the network does; that signs nobody out.
-      if (before && found.noAnswer) return;
-      if (before?.authenticated && !isSamePerson(before, found)) startOver();
-      show({ authenticated: found.authenticated, email: found.email, isAdmin: found.roles.includes("admin") });
+      if (current.current && found.noAnswer) return;
+      follow(found);
     });
-  }, [show, startOver]);
+  }, [follow]);
 
   const tellOtherTabs = useCallback(() => channel.current?.postMessage("changed"), []);
 
   useEffect(() => {
-    // The session ran out: whoever signs in next may be somebody else.
-    setUnauthenticatedHandler(() => {
-      // A late refusal of a request made before the change: the reading decides.
-      if (!current.current?.authenticated) return;
-      forgetSession(queryClient);
-      show(NOBODY);
-      tellOtherTabs();
-      router.replace("/login");
+    setSessionHandlers({
+      // The session ran out: whoever signs in next may be somebody else.
+      ended: () => {
+        // A late refusal of a request made before the change: the reading decides.
+        if (!current.current?.authenticated) return;
+        forget();
+        show(NOBODY);
+        tellOtherTabs();
+        router.replace("/login");
+      },
+      renewed: (found) => {
+        if (current.current?.authenticated && !isSamePerson(current.current, found)) follow(found);
+      },
+      emailTaken: () => setEmailTaken(true),
     });
-  }, [router, queryClient, show, tellOtherTabs]);
+  }, [router, forget, show, follow, tellOtherTabs]);
 
   useEffect(() => {
     readPerson();
@@ -126,7 +147,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   function signedIn(email: string) {
     // Here as well as on the way out: a session can also end in another tab.
-    forgetSession(queryClient);
+    forget();
     show({ authenticated: true, email, isAdmin: false });
     tellOtherTabs();
   }
@@ -158,7 +179,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   async function logout() {
     await apiLogout();
-    forgetSession(queryClient);
+    forget();
     show(NOBODY);
     tellOtherTabs();
   }
@@ -167,7 +188,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isLoading = person === null;
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, isLoading, email, isAdmin, login, register, logout }}>
+    <AuthContext.Provider value={{ isAuthenticated, isLoading, email, isAdmin, emailTaken, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

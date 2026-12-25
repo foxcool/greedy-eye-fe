@@ -1,6 +1,6 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ApiError } from '@/lib/api/client'
+import { ApiError, OutlivedSessionError } from '@/lib/api/client'
 
 // One retry, for reads only, and only for failures a retry can fix. A 4xx is
 // the server's answer, not a hiccup: retrying it just delays the error by the
@@ -42,6 +42,8 @@ export const queryClientConfig = {
 // covers every mutation at once, including ones added later; a mutation may
 // still declare its own onError, and both run.
 function reportMutationError(error: unknown) {
+  // Somebody else's write: not for whoever is signed in now.
+  if (error instanceof OutlivedSessionError) return
   toast.error(error instanceof Error ? error.message : 'Request failed')
 }
 

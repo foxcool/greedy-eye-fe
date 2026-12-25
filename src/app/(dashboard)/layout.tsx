@@ -1,25 +1,20 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { useIsFetching, useIsMutating } from '@tanstack/react-query'
 import { useAuth } from '@/lib/auth/auth-context'
 import { ProtectedRoute } from '@/lib/auth/protected-route'
+import { SignOutButton } from '@/lib/auth/sign-out-button'
 import { GreedyEyeLogo } from '@/components/brand/greedy-eye-logo'
 import { ThemeToggle } from '@/components/theme-toggle'
 
 function Header() {
-  const { email, logout } = useAuth()
-  const router = useRouter()
+  const { email } = useAuth()
   // The eye wanders while anything is happening in the background.
   const isFetching = useIsFetching() > 0
   const isMutating = useIsMutating() > 0
   const busy = isFetching || isMutating
-
-  async function handleLogout() {
-    await logout()
-    router.replace('/login')
-  }
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border bg-card h-14">
@@ -33,12 +28,7 @@ function Header() {
           {email && (
             <span className="text-sm text-muted-foreground hidden sm:block">{email}</span>
           )}
-          <button
-            onClick={handleLogout}
-            className="px-3 py-1.5 bg-secondary hover:bg-secondary/80 rounded-md text-sm font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            Sign out
-          </button>
+          <SignOutButton />
         </div>
       </div>
     </header>

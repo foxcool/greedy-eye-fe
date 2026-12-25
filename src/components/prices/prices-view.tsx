@@ -51,6 +51,7 @@ export function PricesView() {
   )
   const assets = searching ? (results.data?.assets ?? []) : heldAssets
   const assetsLoading = searching ? results.isLoading : held.isLoading
+  const assetsError = searching ? results.error : held.error
   const { data: priceResult, isLoading: pricesLoading } = usePrices()
   const prices = priceResult?.prices
 
@@ -91,6 +92,8 @@ export function PricesView() {
         )}
         {assetsLoading ? (
           <p className="text-muted-foreground">Loading assets…</p>
+        ) : assetsError && assets.length === 0 ? (
+          <p className="text-destructive">Failed to load assets.</p>
         ) : assets.length === 0 ? (
           <p className="text-muted-foreground">{searching ? 'No assets match.' : 'You hold no assets yet.'}</p>
         ) : (

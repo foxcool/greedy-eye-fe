@@ -87,6 +87,7 @@ src/
 
 - **[Architecture](docs/architecture.md)** — system design + ADRs (arc42)
 - **[Development](docs/development.md)** — local dev, Docker/Traefik stack, MCP
+- **[Contributing](CONTRIBUTING.md)** — how to pick a task and send a change
 
 ## Features
 

@@ -41,9 +41,13 @@ export interface AuthCheckResult {
   authenticated: boolean
   email: string | null
   roles: string[]
+  /** Nobody said who is signed in: the network or the auth service is down. */
+  noAnswer?: boolean
 }
 
 const UNAUTHENTICATED: AuthCheckResult = { authenticated: false, email: null, roles: [] }
+const NO_ANSWER: AuthCheckResult = { ...UNAUTHENTICATED, noAnswer: true }
+const refused = (status: number) => status === 401 || status === 403
 
 interface VerifyBody {
   email?: string
@@ -67,13 +71,15 @@ export async function checkAuth(): Promise<AuthCheckResult> {
       return { authenticated: true, email: body.email ?? null, roles: body.roles ?? [] }
     }
     // Access token expired — attempt silent refresh via refresh cookie
-    if (res.status === 401 && (await refreshToken())) {
+    if (res.status === 401) {
+      const outcome = await refreshOnce()
       // Re-verify to pick up the email after the refresh
-      return checkAuthOnce()
+      if (outcome === "renewed") return checkAuthOnce()
+      return outcome === "refused" ? UNAUTHENTICATED : NO_ANSWER
     }
-    return UNAUTHENTICATED
+    return refused(res.status) ? UNAUTHENTICATED : NO_ANSWER
   } catch {
-    return UNAUTHENTICATED
+    return NO_ANSWER
   }
 }
 
@@ -86,11 +92,11 @@ async function checkAuthOnce(): Promise<AuthCheckResult> {
       body: "{}",
       credentials: "include",
     })
-    if (!res.ok) return UNAUTHENTICATED
+    if (!res.ok) return refused(res.status) ? UNAUTHENTICATED : NO_ANSWER
     const body = (await res.json().catch(() => ({}))) as VerifyBody
     return { authenticated: true, email: body.email ?? null, roles: body.roles ?? [] }
   } catch {
-    return UNAUTHENTICATED
+    return NO_ANSWER
   }
 }
 
@@ -103,9 +109,15 @@ async function checkAuthOnce(): Promise<AuthCheckResult> {
 // coalescing, they would each POST /Refresh with the same cookie, so the first
 // rotates it and the rest replay the now-revoked token and kill the session.
 // Sharing one in-flight promise means exactly one rotation happens per burst.
-let inflightRefresh: Promise<boolean> | null = null
+let inflightRefresh: Promise<RefreshOutcome> | null = null
 
-export function refreshToken(): Promise<boolean> {
+type RefreshOutcome = "renewed" | "refused" | "no answer"
+
+export async function refreshToken(): Promise<boolean> {
+  return (await refreshOnce()) === "renewed"
+}
+
+function refreshOnce(): Promise<RefreshOutcome> {
   if (inflightRefresh) return inflightRefresh
   inflightRefresh = doRefresh().finally(() => {
     inflightRefresh = null
@@ -113,7 +125,7 @@ export function refreshToken(): Promise<boolean> {
   return inflightRefresh
 }
 
-async function doRefresh(): Promise<boolean> {
+async function doRefresh(): Promise<RefreshOutcome> {
   try {
     // Psina reads refresh_token from psina_refresh cookie (body field empty → cookie fallback)
     const res = await fetch(`${AUTH_BASE}/Refresh`, {
@@ -122,8 +134,9 @@ async function doRefresh(): Promise<boolean> {
       body: "{}",
       credentials: "include",
     });
-    return res.ok
+    if (res.ok) return "renewed"
+    return res.status < 500 ? "refused" : "no answer"
   } catch {
-    return false
+    return "no answer"
   }
 }

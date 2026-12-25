@@ -258,6 +258,11 @@ which kills the whole token family and logs the user out. On load, the auth chec
 and every data request can hit 401 at once; without coalescing, the first would
 rotate the cookie and the rest would replay a dead token.
 
+Tabs share the cookie. The tab where a sign-in, sign-out or expiry happens says so
+on a `BroadcastChannel`, without saying who; the others drop the query cache and
+ask Verify. A tab that becomes visible, or gets the network back, asks as well
+and drops the cache only if the person is another one. A refresh says nothing.
+
 Locally, `NEXT_PUBLIC_MOCK_USER_ID` injects `X-User-Id` and short-circuits
 `checkAuth()`, so psina is not needed for UI work.
 

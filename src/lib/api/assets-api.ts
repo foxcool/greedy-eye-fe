@@ -267,20 +267,26 @@ export interface ListPriceHistoryOptions {
   pageSize?: number
 }
 
+const PRICE_HISTORY_DEFAULT_PAGE_SIZE = 500
+// Stops a token that never ends, not a large range.
+const PRICE_HISTORY_MAX_PAGES = 50
+
 // Stored price history for one asset, oldest-to-newest as returned by the backend.
-// Follows nextPageToken to gather the full requested range.
+// Follows nextPageToken to gather the full requested range, throwing past the page
+// limit instead of silently returning a truncated series.
 export async function listPriceHistory(
   assetId: string,
   baseAssetId = 'usd',
   opts: ListPriceHistoryOptions = {}
 ): Promise<StoredPrice[]> {
   const all: StoredPrice[] = []
+  const pageSize = opts.pageSize ?? PRICE_HISTORY_DEFAULT_PAGE_SIZE
   let pageToken: string | undefined
-  for (let page = 0; page < 50; page++) {
+  for (let page = 0; page < PRICE_HISTORY_MAX_PAGES; page++) {
     const body: Record<string, unknown> = {
       assetId,
       baseAssetId,
-      pageSize: opts.pageSize ?? 500,
+      pageSize,
     }
     if (opts.from) body['from'] = opts.from
     if (opts.to) body['to'] = opts.to
@@ -292,10 +298,12 @@ export async function listPriceHistory(
       body
     )
     all.push(...(res.prices ?? []))
-    if (!res.nextPageToken) break
+    if (!res.nextPageToken) return all
     pageToken = res.nextPageToken
   }
-  return all
+  throw new Error(
+    `more than ${PRICE_HISTORY_MAX_PAGES * pageSize} price points: the list would be incomplete`
+  )
 }
 
 // --- Macro (policy rates) ---

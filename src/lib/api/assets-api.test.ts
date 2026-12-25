@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { deleteAssetExternalRef, getMacroRates, getYieldAlerts, listAssetsByIds, mergeAssets, searchAssets } from './assets-api'
+import { deleteAssetExternalRef, getMacroRates, getYieldAlerts, listAssetsByIds, listPriceHistory, mergeAssets, searchAssets } from './assets-api'
 
 // The catalogue is thousands of rows of airdropped litter (personal-1asm).
 // These reads exist so a page never has to load it: what goes on the wire is
@@ -91,6 +91,34 @@ describe('mergeAssets', () => {
   it('sends dryRun false to commit', async () => {
     await mergeAssets({ source: { id: 's', symbol: 'A' }, target: { id: 't', symbol: 'B' }, dryRun: false })
     expect(bodies()[0]).toMatchObject({ dryRun: false })
+  })
+})
+
+describe('listPriceHistory', () => {
+  it('follows nextPageToken and throws when the page limit is exceeded', async () => {
+    let call = 0
+    vi.mocked(fetch).mockImplementation(async () => {
+      call++
+      return new Response(
+        JSON.stringify({
+          prices: [{ timestamp: `2026-01-01T00:00:0${call % 10}Z` }],
+          nextPageToken: call < 2 ? 'p2' : '',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    })
+    const rows = await listPriceHistory('btc', 'usd', { pageSize: 1 })
+    expect(rows).toHaveLength(2)
+
+    vi.mocked(fetch).mockImplementation(async () =>
+      new Response(JSON.stringify({ prices: [], nextPageToken: 'always' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    await expect(listPriceHistory('btc', 'usd', { pageSize: 10 })).rejects.toThrow(
+      'more than 500 price points: the list would be incomplete'
+    )
   })
 })
 

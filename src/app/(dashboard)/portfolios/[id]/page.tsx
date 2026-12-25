@@ -20,6 +20,7 @@ import { usePortfolio } from '@/hooks/use-portfolio'
 import { getPortfolio } from '@/lib/api/portfolio-api'
 import { LeftOutBadge, SharedBadge } from '@/components/access/access-badge'
 import { useReadablePortfolios } from '@/hooks/use-portfolio-access'
+import { formatCurrency } from '@/lib/mocks'
 import { isNotFound, isShared } from '@/lib/portfolios/access'
 
 interface PageProps {
@@ -36,9 +37,7 @@ function ScopedTotalValue() {
       <p className="text-xs text-muted-foreground mb-0.5">Total value</p>
       {/* Dim while a background refetch is in flight so a stale value is obvious. */}
       <p className={`text-2xl font-bold tabular-nums transition-opacity ${isFetching ? 'opacity-50' : ''}`}>
-        {isLoading || total === undefined
-          ? '…'
-          : `$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+        {isLoading || total === undefined ? '…' : formatCurrency(total)}
       </p>
       {/* Here rather than in the Overview header: this total stays on every tab. */}
       <ExcludedHoldingsLine excluded={portfolio?.excluded} />

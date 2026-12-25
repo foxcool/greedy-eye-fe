@@ -24,6 +24,12 @@
   sign-in, sign-out and expiry, also when they happen in another tab
   (`lib/auth/auth-context.tsx`), and drops every figure over a portfolio that is no
   longer open to the reader
+- Budget of a portfolio: two fields of it, written by SetBudget from its Settings tab
+  (owner and editor). `components/portfolio/budget-bar.tsx` shows the month (UTC) on
+  the portfolio page and on Cash flow with one portfolio chosen. A guide, not a limit:
+  no alarm, no "ahead of plan", and no zero while something is not known. The rules
+  live in `lib/budget.ts`. The runway tile shows a second number, if budgets are kept,
+  only when the server sends it
 - Target allocations: per-asset target % persisted in an AutomationService rule
   (rule_type `target_allocation`, configuration.targets keyed by asset UUID);
   edited in the portfolio Settings tab; drives Target-vs-Current display
@@ -37,8 +43,7 @@
   and US Treasuries pay (GetYieldRates) and open pool events (GetYieldAlerts). An
   observation, not advice: never ordered by rate, one section per currency, and
   what is not known is said in words. The rules live in `lib/yields/view.ts`
-- Settings (`/settings`): monthly burn set by hand (setting `burn.v1`, replaces the
-  observed figure the runway divides by) + psina PAT management (for MCP/external apps) + Accounts
+- Settings (`/settings`): psina PAT management (for MCP/external apps) + Accounts
   (Accounts moved here; `/accounts` redirects to `/settings`)
 - Live CoinGecko prices (60s polling) with mock fallback
 - Backend mode: holdings/accounts/assets from backend API, value from CalculatePortfolioValue
@@ -104,7 +109,7 @@ src/
 │   │   ├── prices/             # /prices page
 │   │   ├── cashflow/           # /cashflow page
 │   │   ├── yields/             # /yields page
-│   │   ├── settings/           # Monthly burn + PAT management + Accounts
+│   │   ├── settings/           # PAT management + Accounts
 │   │   ├── accounts/           # redirects to /settings
 │   │   └── assets/
 │   ├── login/ register/        # Auth pages
@@ -125,7 +130,8 @@ src/
 │   ├── use-rules.ts            # Rules + target-allocation save/delete
 │   ├── use-pats.ts             # psina PAT management
 │   ├── use-price-history.ts    # Price history for /prices
-│   ├── use-burn.ts             # Monthly burn: read both figures, set one by hand
+│   ├── use-burn.ts             # Observed monthly burn, own or of one portfolio
+│   ├── use-budget.ts           # Budget of a portfolio: this month's spending, set and remove
 │   ├── use-runway.ts           # Runway (AnalyticsService.GetRunway / demo data)
 │   ├── use-macro.ts            # Macro snapshot (mock)
 │   ├── use-dashboard-config.ts # Dashboard layout (SettingsService / localStorage)

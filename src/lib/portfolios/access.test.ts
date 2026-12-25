@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/lib/api/client'
 import type { Portfolio } from '@/lib/api/backend-types'
-import { inRunway, inTotal, isMissingCall, isNotFound, mayEditTargets, portfolioRefusal } from './access'
+import { inRunway, inTotal, isMissingCall, isNotFound, mayEdit, portfolioRefusal } from './access'
 
 const own: Portfolio = { id: 'p', userId: 'u', name: 'Demo', createdAt: '', updatedAt: '' }
 const guest: Portfolio = { ...own, access: 'PORTFOLIO_ACCESS_LEVEL_VIEW' }
@@ -20,10 +20,10 @@ describe('where a portfolio counts', () => {
   })
 })
 
-it('lets an editor change target shares, and a viewer not', () => {
-  expect(mayEditTargets(own)).toBe(true)
-  expect(mayEditTargets(guest)).toBe(false)
-  expect(mayEditTargets({ ...guest, access: 'PORTFOLIO_ACCESS_LEVEL_EDIT' })).toBe(true)
+it('lets an editor change target shares and the budget, and a viewer not', () => {
+  expect(mayEdit(own)).toBe(true)
+  expect(mayEdit(guest)).toBe(false)
+  expect(mayEdit({ ...guest, access: 'PORTFOLIO_ACCESS_LEVEL_EDIT' })).toBe(true)
 })
 
 it('tells a call the backend does not have from a thing that is not there', () => {

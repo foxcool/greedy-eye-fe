@@ -49,6 +49,11 @@ export interface Portfolio {
   // Where it counts for the caller. From ListPortfolios only; absent altogether
   // from a backend without marks.
   marks?: PortfolioMarks
+  // What it is meant to spend in a calendar month (UTC): a plain decimal in units
+  // of the currency. Both absent when there is none, and from a backend without
+  // budgets. Written by SetBudget only.
+  budgetAmount?: string
+  budgetCurrencyAssetId?: string
   createdAt: string
   updatedAt: string
 }
@@ -571,7 +576,6 @@ export interface RunwayMonths {
 export type BurnSource =
   | 'BURN_SOURCE_UNSPECIFIED'
   | 'BURN_SOURCE_OBSERVED'
-  | 'BURN_SOURCE_MANUAL'
   | 'BURN_SOURCE_UNKNOWN'
 
 // One month of the observation window; `gaps` says why it is not covered.
@@ -600,9 +604,7 @@ export interface UnvaluedSpending {
 // Values are raw integer strings scaled by valueDecimals.
 export interface GetBurnResponse {
   valueDecimals?: number
-  // Which figure applies, and that figure. The figure set by hand applies
-  // whenever one is set, even when it cannot be converted: the observed average
-  // does not stand in for it, so UNKNOWN may come with an observed value.
+  // Whether there is a figure, and that figure.
   source?: BurnSource
   monthlyValue?: string
   observedMonthlyValue?: string
@@ -611,11 +613,6 @@ export interface GetBurnResponse {
   observedUnclassifiedShare?: string
   coveredMonths?: number
   observedUnknownReason?: string
-  // As set, unscaled; absent when none is set.
-  manualAmount?: string
-  manualCurrency?: string
-  manualMonthlyValue?: string
-  manualUnknownReason?: string
   months?: BurnMonth[]
   unvalued?: UnvaluedSpending[]
   unread?: UnreadSpending[]
@@ -657,6 +654,20 @@ export interface GetRunwayResponse {
   excludedCount?: number
   excludedValue?: string
   coverage?: ValuationCoverage
+  notes?: string[]
+  // Absent while no portfolio counted has a budget, and from a backend without budgets.
+  withinBudgets?: RunwayWithinBudgets
+}
+
+// The runway if every portfolio with a budget keeps to it; the rest counts by
+// what is observed.
+export interface RunwayWithinBudgets {
+  months?: RunwayMonths
+  // What a month costs so; absent when there is nothing to work it out from.
+  monthlyValue?: string
+  // The part of monthlyValue that is observed and not budgeted.
+  unbudgetedValue?: string
+  // Why the figures may be off, or why there are none.
   notes?: string[]
 }
 
@@ -996,4 +1007,8 @@ export interface GetSpendingReportResponse {
   parEvents?: number
   parValue?: string
   transfersToOthers?: TransfersToOthers
+  // Whose spending the report does not see, and why some of the period may be
+  // missing though its accounts are read. Absent from older backends.
+  unread?: UnreadSpending[]
+  gaps?: string[]
 }

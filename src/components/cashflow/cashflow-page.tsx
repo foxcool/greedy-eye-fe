@@ -6,6 +6,7 @@ import { RunwayCard } from '@/components/dashboard/widgets/runway-widget'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { BudgetBar } from '@/components/portfolio/budget-bar'
 import { LostMarks } from '@/components/access/lost-marks'
 import { useBurn } from '@/hooks/use-burn'
 import { useIncome, useSpending } from '@/hooks/use-cashflow'
@@ -89,6 +90,8 @@ export function CashflowPage() {
         <PeriodPicker period={period} onChange={setPeriod} />
         <span className="text-xs text-muted-foreground">Months are in UTC</span>
       </div>
+
+      {chosen && <BudgetBar portfolio={chosen} />}
 
       <div className="grid items-start gap-6 xl:grid-cols-[2fr_1fr]">
         <div className="min-w-0 space-y-6">

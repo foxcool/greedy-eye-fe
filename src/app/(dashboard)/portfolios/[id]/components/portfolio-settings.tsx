@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { PortfolioForm } from '../../components/portfolio-form'
+import { BudgetSettings } from './budget-settings'
 import { TargetAllocationEditor } from './target-allocation-editor'
 import {
   useUpdatePortfolio,
@@ -14,7 +15,7 @@ import { MarksControl } from '@/components/access/marks'
 import { MyAccess } from '@/components/access/my-access'
 import { PeopleSection } from '@/components/access/people-section'
 import type { Portfolio } from '@/lib/api/backend-types'
-import { isShared, mayEditTargets } from '@/lib/portfolios/access'
+import { isShared, mayEdit } from '@/lib/portfolios/access'
 
 /** marksPending: whether the backend has marks is not known yet, so neither control is offered. */
 export function PortfolioSettings({ portfolio, marksPending, onLeft }: {
@@ -30,7 +31,7 @@ export function PortfolioSettings({ portfolio, marksPending, onLeft }: {
   )
 }
 
-/** What a guest may change: where it counts for them, target shares with edit access, and their leaving. */
+/** What a guest may change: where it counts for them, the budget and target shares with edit access, and their leaving. */
 function GuestSettings({ portfolio, onLeft }: { portfolio: Portfolio; onLeft?: (how: string) => void }) {
   const router = useRouter()
   return (
@@ -40,7 +41,8 @@ function GuestSettings({ portfolio, onLeft }: { portfolio: Portfolio; onLeft?: (
           router.replace('/portfolios')
         }} />
       {portfolio.marks && <CountsSection portfolio={portfolio} />}
-      {mayEditTargets(portfolio) && <TargetsSection portfolioId={portfolio.id} />}
+      <BudgetSettings portfolio={portfolio} />
+      {mayEdit(portfolio) && <TargetsSection portfolioId={portfolio.id} />}
     </div>
   )
 }
@@ -135,6 +137,8 @@ function OwnerSettings({ portfolio, marksPending, onLeft }: {
           )}
         </section>
       )}
+
+      <BudgetSettings portfolio={portfolio} />
 
       <TargetsSection portfolioId={portfolio.id} />
 

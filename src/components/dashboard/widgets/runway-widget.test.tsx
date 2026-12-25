@@ -39,7 +39,7 @@ const base: GetRunwayResponse = {
 function show(data: Partial<GetRunwayResponse> = {}) {
   render(<RunwayCard title="Runway" data={{ ...base, ...data }} />)
 }
-const part = (name: 'main' | 'burn' | 'formula' | 'footer') => screen.getByTestId(`runway-${name}`)
+const part = (name: 'main' | 'within' | 'burn' | 'formula' | 'footer') => screen.getByTestId(`runway-${name}`)
 const expand = () => fireEvent.click(screen.getByRole('button', { name: 'Show the formula' }))
 
 describe('the number', () => {
@@ -123,23 +123,6 @@ describe('the burn source', () => {
     show()
     expect(within(part('burn')).getByText('observed')).toBeInTheDocument()
     expect(part('burn')).toHaveTextContent('burn: $2,000.00 a month')
-    expect(part('burn')).not.toHaveTextContent('not used')
-  })
-
-  it('marks a burn set by hand and shows the observed one beside it', () => {
-    show({
-      burn: { ...base.burn, source: 'BURN_SOURCE_MANUAL', monthlyValue: '250000', manualAmount: '2500', manualCurrency: 'USD' },
-    })
-    expect(within(part('burn')).getByText('set by hand')).toBeInTheDocument()
-    expect(part('burn')).toHaveTextContent('burn: $2,500.00 a month')
-    expect(part('burn')).toHaveTextContent('observed, not used: $2,000.00')
-  })
-
-  it('says why there is no observed figure beside one set by hand', () => {
-    show({
-      burn: { valueDecimals: 2, source: 'BURN_SOURCE_MANUAL', monthlyValue: '250000', observedUnknownReason: 'only 1 month is covered' },
-    })
-    expect(part('burn')).toHaveTextContent('observed: none, only 1 month is covered')
   })
 })
 
@@ -153,26 +136,46 @@ describe('burn unknown', () => {
       burn: { valueDecimals: 2, source: 'BURN_SOURCE_UNKNOWN', observedUnknownReason: 'only 2 of the last 6 complete months are covered', coveredMonths: 2 },
     })
     expect(part('main')).toHaveTextContent('Burn unknown')
-    expect(part('main')).toHaveTextContent('Set by hand: no figure is set')
-    expect(part('main')).toHaveTextContent('Observed: only 2 of the last 6 complete months are covered')
+    expect(part('main')).not.toHaveTextContent(/by hand/i)
+    expect(part('main')).toHaveTextContent('only 2 of the last 6 complete months are covered')
     // Without a click.
     expect(part('formula')).toHaveTextContent('Liquid$20,000.00')
     expect(part('formula')).toHaveTextContent('Income a month$400.00')
     expect(part('formula')).toHaveTextContent('Burn a month, unknown—')
     expect(screen.queryByText(/\d months$/)).toBeNull()
   })
+})
 
-  it('shows an observed figure the unusable manual one keeps out', () => {
-    show({
-      ...lengths,
-      burn: {
-        valueDecimals: 2, source: 'BURN_SOURCE_UNKNOWN', observedMonthlyValue: '200000',
-        manualAmount: '900', manualCurrency: 'XXA', manualUnknownReason: 'currency XXA is not in the catalogue',
-      },
-    })
-    expect(part('main')).toHaveTextContent('Set by hand: currency XXA is not in the catalogue')
-    expect(part('burn')).toHaveTextContent('observed, not used: $2,000.00')
-    expect(part('burn')).toHaveTextContent('set by hand, not used: 900 XXA')
+describe('if budgets are kept', () => {
+  const withinBudgets = { months: known('19.7'), monthlyValue: '140000', unbudgetedValue: '20000', notes: ['a note on budgets'] }
+
+  it('stands beside the number by what is spent, with its own terms', () => {
+    show({ withinBudgets })
+    expect(part('main')).toHaveTextContent('By what is spent12.5 months')
+    expect(part('within')).toHaveTextContent('If budgets are kept19.7 months')
+    expect(part('within')).toHaveTextContent('$1,400.00 a month')
+    expect(part('within')).toHaveTextContent('$200.00 of it without a budget')
+    expect(screen.getByText('a note on budgets')).toBeInTheDocument()
+    expect(screen.getAllByText(/By what is spent|If budgets are kept/)).toHaveLength(2)
+  })
+
+  it('is not there when the server sent none', () => {
+    show()
+    expect(screen.queryByTestId('runway-within')).toBeNull()
+    expect(part('main')).not.toHaveTextContent('By what is spent')
+  })
+
+  it('says why it is not known, and no number', () => {
+    show({ withinBudgets: { months: { status: 'RUNWAY_STATUS_BURN_UNKNOWN' }, notes: ['what is spent without a budget is not known'] } })
+    expect(part('main')).toHaveTextContent('12.5 months')
+    expect(part('within')).toHaveTextContent('Burn unknown')
+    expect(screen.getByText('what is spent without a budget is not known')).toBeInTheDocument()
+    expect(part('within').textContent).not.toMatch(/\d|—/)
+  })
+
+  it('has no line for nothing spent outside budgets', () => {
+    show({ withinBudgets: { ...withinBudgets, unbudgetedValue: '0' } })
+    expect(part('within')).not.toHaveTextContent('without a budget')
   })
 })
 
@@ -299,5 +302,6 @@ describe('the demo data', () => {
     expect(d.stableMonths?.months).toBe(months(stable, burn))
     expect(Number(d.totalValue)).toBe(liquid + Number(d.lockedValue) + Number(d.unflaggedValue))
     expect(Number(d.incomeNetValue)).toBe(income * 12)
+    expect(d.withinBudgets?.months?.months).toBe(months(liquid, Number(d.withinBudgets?.monthlyValue) - income))
   })
 })

@@ -40,7 +40,7 @@ describe('the month against the budget', () => {
     ['outflows without a price near the date', { unvalued: [{ symbol: 'ETH', events: 2, priceGap: true }] }, /2 outflows in ETH without a price/],
     ['an unread account', { unread: [{ accountName: 'Cold', chain: 'eth', reason: 'no reader' }] }, /Cold on eth: no reader/],
     ['a gap in the history', { gaps: ['history is read up to 3 March'] }, /up to 3 March/],
-    ['a warning', { warnings: ['2 movements could not be recorded'] }, /2 movements/],
+    ['movements of the month that were not recorded', { skippedMovements: 3, undatedSkippedMovements: 1, warnings: ['2 movements could not be recorded'] }, /2 movements/],
   ])('takes a zero beside %s for unknown, and keeps a figure', (_name, lack, words) => {
     // Regular spending of zero: the one-off part alone has a value.
     const zero = budgetMonth('2000', report({ value: '30000', ...lack }), true)
@@ -51,6 +51,15 @@ describe('the month against the budget', () => {
     expect(some.spent?.value).toBe('1240')
     expect(some.missing).toHaveLength(1)
   })
+})
+
+it.each<[string, Partial<GetSpendingReportResponse>]>([
+  ['a chain that shows not every movement', {}],
+  ['skipped movements of no known date', { skippedMovements: 2, undatedSkippedMovements: 2 }],
+])('keeps a zero beside a warning about %s, and the warning', (_name, more) => {
+  const month = budgetMonth('2000', report({ value: '0', oneOffValue: '0', warnings: ['a warning'], ...more }), true)
+  expect(month.spent).toEqual({ value: '0', percent: 0, left: '2000', isOver: false })
+  expect(month.missing).toEqual(['a warning'])
 })
 
 it('takes a token without any price for spam in dollars only', () => {

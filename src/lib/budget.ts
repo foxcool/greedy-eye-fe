@@ -10,7 +10,7 @@ import type { Period } from '@/lib/cashflow/period'
 const isZero = (decimal: string) => !/[1-9]/.test(decimal)
 
 export interface BudgetMonth {
-  /** Absent when nothing was seen and something may be missing: that zero is no amount. */
+  /** Absent when nothing was seen and spending of the month may be missing: that zero is no amount. */
   spent?: { value: string; percent: number; left: string; isOver: boolean }
   /** Absent when there is none. One-off is outside spent, unclassified is inside. */
   oneOff?: string
@@ -38,15 +38,19 @@ export function budgetMonth(amount: string, report: GetSpendingReportResponse, i
   ])
   const unvalued = report.unvalued ?? []
   const isSpam = (u: (typeof unvalued)[number]) => inDollars && !u.priceGap
-  const missing = [
+  const unseen = [
     ...spendingGaps({ unvalued: unvalued.filter((u) => !isSpam(u)) }, { unread: report.unread }),
     ...(report.gaps ?? []),
-    ...(report.warnings ?? []),
   ]
+  const skipped = (report.skippedMovements ?? 0) - (report.undatedSkippedMovements ?? 0)
+  // Warnings alone do not hide a zero: they are of what may be counted by mistake,
+  // or of no known date, and some never go away. Skipped movements have one too.
+  const zeroIsKnown = unseen.length === 0 && skipped <= 0
+  const missing = [...unseen, ...(report.warnings ?? [])]
   const part = (raw: string | undefined) => (raw && !isZero(raw) ? rawToDecimalString(raw, decimals) : undefined)
   return {
     spent:
-      isZero(value) && missing.length > 0
+      isZero(value) && !zeroIsKnown
         ? undefined
         : {
             value,

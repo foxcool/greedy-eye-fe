@@ -231,13 +231,24 @@ export async function setAccountDisabled(id: string, disabled: boolean): Promise
 // and which of them applies. The currency is named for the reason getRunway
 // names it.
 //
-// With a portfolio, that portfolio alone: the same for everybody who may read it,
-// so without the figure set by hand.
+// With a portfolio, that portfolio alone: the same for everybody who may read it.
 export async function getBurn(portfolioId?: string): Promise<GetBurnResponse> {
   return apiClient.post<GetBurnResponse>(RPC('GetBurn'), {
     quoteAssetId: 'usd',
     ...(portfolioId ? { portfolioId } : {}),
   })
+}
+
+// --- Budget ---
+
+// setBudget sets or changes what a portfolio is meant to spend in a month; null
+// removes it, which the backend takes only as its own flag. currency is an asset
+// UUID or a symbol.
+export async function setBudget(
+  portfolioId: string,
+  budget: { monthlyAmount: string; currency: string } | null
+): Promise<Portfolio> {
+  return apiClient.post<Portfolio>(RPC('SetBudget'), { portfolioId, ...(budget ?? { remove: true }) })
 }
 
 // --- Providers ---

@@ -105,7 +105,7 @@ src/
   quarantine section for flagged assets
 - **Prices** (`/prices`) — asset prices and history charts
 - **Rules** (`/rules`) — automation rules + manual portfolio actions
-- **Settings** (`/settings`) — monthly burn set by hand, personal access tokens
+- **Settings** (`/settings`) — personal access tokens
   (for MCP), appearance
 
 Prices come from the backend only; the browser never calls a price provider.

@@ -7,6 +7,7 @@ import type {
   GetBurnResponse,
   GetRunwayResponse,
   RunwayMonths,
+  RunwayWithinBudgets,
   ValuationCoverage,
 } from '@/lib/api/backend-types'
 import { BURN_WINDOW_MONTHS, money } from '@/lib/burn'
@@ -58,15 +59,26 @@ function RunwayBody({ data }: { data: GetRunwayResponse }) {
   // With no burn the known terms are all there is to read, so they cannot be
   // folded away.
   const pinned = data.months?.status === 'RUNWAY_STATUS_BURN_UNKNOWN'
-  const main = describeMonths(data.months, 'liquid')
+  const within = data.withinBudgets
+  const reason = pinned && data.burn?.observedUnknownReason
 
   return (
     <div className="space-y-3 text-sm">
-      <div data-testid="runway-main">
-        <p className={main.known ? 'text-3xl font-bold tabular-nums' : 'text-xl font-semibold'}>{main.text}</p>
-        {main.detail && <p className="text-xs text-muted-foreground">{main.detail}</p>}
-        {pinned && <Lines items={missingBurn(data.burn)} />}
+      <div className={within ? 'grid grid-cols-2 gap-x-4' : undefined}>
+        <div data-testid="runway-main" className="min-w-0">
+          {within && <p className="text-xs text-muted-foreground">By what is spent</p>}
+          <Length months={data.months} small={Boolean(within)} />
+          <Lines items={reason ? [reason] : []} />
+        </div>
+        {within && (
+          <div data-testid="runway-within" className="min-w-0">
+            <p className="text-xs text-muted-foreground">If budgets are kept</p>
+            <Length months={within.months} small />
+            <Lines items={withinCost(within, data.valueDecimals)} />
+          </div>
+        )}
       </div>
+      <Lines items={within?.notes ?? []} />
 
       <div className="text-muted-foreground tabular-nums">
         <p>stable only: {describeMonths(data.stableMonths, 'stable').text}</p>
@@ -89,6 +101,24 @@ function RunwayBody({ data }: { data: GetRunwayResponse }) {
       <Footer data={data} />
     </div>
   )
+}
+
+function Length({ months, small }: { months: RunwayMonths | undefined; small?: boolean }) {
+  const { text, detail, known } = describeMonths(months, 'liquid')
+  return (
+    <>
+      <p className={known ? `${small ? 'text-xl' : 'text-3xl'} font-bold tabular-nums` : 'text-xl font-semibold'}>{text}</p>
+      {detail && <p className="text-xs text-muted-foreground">{detail}</p>}
+    </>
+  )
+}
+
+function withinCost({ monthlyValue, unbudgetedValue }: RunwayWithinBudgets, decimals: number | undefined): string[] {
+  return [
+    monthlyValue && `${money(monthlyValue, decimals)} a month`,
+    // Raw digits: "0" is no spending outside budgets, which needs no line.
+    unbudgetedValue && /[1-9]/.test(unbudgetedValue) && `${money(unbudgetedValue, decimals)} of it without a budget`,
+  ].filter(isText)
 }
 
 /** One length in words. Only KNOWN with a number is ever shown as a number. */
@@ -135,42 +165,17 @@ function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? '' : 's'}`
 }
 
-function missingBurn(burn: GetBurnResponse | undefined): string[] {
-  const byHand = burn?.manualUnknownReason
-    ? `Set by hand: ${burn.manualUnknownReason}`
-    : !burn?.manualAmount && 'Set by hand: no figure is set'
-  return [byHand, burn?.observedUnknownReason && `Observed: ${burn.observedUnknownReason}`].filter(isText)
-}
-
 function isText(line: string | false | undefined): line is string {
   return !!line
 }
 
 const SOURCE_LABEL: Partial<Record<string, string>> = {
   BURN_SOURCE_OBSERVED: 'observed',
-  BURN_SOURCE_MANUAL: 'set by hand',
   BURN_SOURCE_UNKNOWN: 'unknown',
 }
 
 function sourceLabel(burn: GetBurnResponse | undefined): string {
   return SOURCE_LABEL[burn?.source ?? ''] ?? 'source not stated'
-}
-
-/** The figures that exist beside the one that applies. */
-function otherFigures(burn: GetBurnResponse): string[] {
-  const observed =
-    burn.source !== 'BURN_SOURCE_OBSERVED' &&
-    (burn.observedMonthlyValue
-      ? `observed, not used: ${money(burn.observedMonthlyValue, burn.valueDecimals)}`
-      : // With no burn at all the reason is already under the headline.
-        burn.source === 'BURN_SOURCE_MANUAL' &&
-        burn.observedUnknownReason &&
-        `observed: none, ${burn.observedUnknownReason}`)
-  const byHand =
-    burn.source !== 'BURN_SOURCE_MANUAL' &&
-    burn.manualAmount &&
-    `set by hand, not used: ${burn.manualAmount} ${burn.manualCurrency ?? ''}`.trim()
-  return [observed, byHand].filter(isText)
 }
 
 function leftOut(burn: GetBurnResponse): string[] {
@@ -185,7 +190,7 @@ function BurnLine({ burn }: { burn?: GetBurnResponse }) {
         burn: {money(burn?.monthlyValue, burn?.valueDecimals)} a month{' '}
         <span className="rounded border border-border px-1 text-xs">{sourceLabel(burn)}</span>
       </p>
-      {burn && <Lines items={[...otherFigures(burn), ...leftOut(burn)]} />}
+      {burn && <Lines items={leftOut(burn)} />}
     </div>
   )
 }
@@ -231,9 +236,6 @@ function liquidDoubts({ coverage, liquidStableValue, liquidStableShare, valueDec
 
 function burnDoubts(burn: GetBurnResponse | undefined): string[] {
   if (!burn) return ['The backend sent no burn']
-  if (burn.source === 'BURN_SOURCE_MANUAL') {
-    return [`Set as ${burn.manualAmount ?? '—'} ${burn.manualCurrency ?? ''}`.trim()]
-  }
   const unvalued = burn.unvalued ?? []
   const unvaluedEvents = unvalued.reduce((sum, u) => sum + (u.events ?? 0), 0)
   const symbols = unvalued.map(u => u.symbol).filter(isText).slice(0, MAX_NAMES)

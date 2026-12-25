@@ -12,6 +12,7 @@ import {
   HoldingsTable,
 } from '@/components/portfolio'
 import { ExcludedHoldingsLine, NotValuedLine } from '@/components/portfolio/excluded-holdings-line'
+import { BudgetBar } from '@/components/portfolio/budget-bar'
 import { HoldingsManager } from './components/holdings-manager'
 import { PortfolioSettings } from './components/portfolio-settings'
 import { PortfolioScopeProvider } from '@/lib/portfolio-scope'
@@ -131,6 +132,7 @@ export default function PortfolioDetailPage({ params }: PageProps) {
           </TabsList>
 
           <TabsContent value="overview" className="space-y-6 pt-4">
+            <BudgetBar portfolio={portfolio} />
             <PortfolioHeatmap header={<PortfolioValueHeader showExcluded={false} />} />
             <AllocationTargets />
             <div>

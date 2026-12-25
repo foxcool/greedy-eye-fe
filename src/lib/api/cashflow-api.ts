@@ -5,7 +5,7 @@ import type { GetIncomeReportResponse, GetSpendingReportResponse } from './backe
 const RPC = (method: string) => `/eye.v1.PortfolioService/${method}`
 
 // The currency is named for the reason getRunway names it: the UI prints
-// dollars. from is inclusive, to is not.
+// dollars. from is inclusive, to is not. A budget is read in its own currency.
 
 export async function getIncomeReport(
   scope: { portfolioId: string } | { accountId: string },
@@ -16,11 +16,16 @@ export async function getIncomeReport(
 }
 
 // What the caller counts in their runway, or one portfolio they may read.
-export async function getSpendingReport(from: string, to: string, portfolioId?: string): Promise<GetSpendingReportResponse> {
+export async function getSpendingReport(
+  from: string,
+  to: string,
+  portfolioId?: string,
+  quoteAssetId = 'usd'
+): Promise<GetSpendingReportResponse> {
   return apiClient.post<GetSpendingReportResponse>(RPC('GetSpendingReport'), {
     from,
     to,
-    quoteAssetId: 'usd',
+    quoteAssetId,
     ...(portfolioId ? { portfolioId } : {}),
   })
 }

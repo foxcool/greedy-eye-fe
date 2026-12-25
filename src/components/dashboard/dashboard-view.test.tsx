@@ -40,7 +40,7 @@ describe('the runway widget on the dashboard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add widget' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: /^Runway/ }))
 
-    expect(await screen.findByText('16.1 months')).toBeInTheDocument()
+    expect(await screen.findByText('18.2 months')).toBeInTheDocument()
     const stored = parseDashboardConfig(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!))
     expect(stored?.widgets.map(w => w.type)).toEqual(['interest-rates', 'runway'])
   })

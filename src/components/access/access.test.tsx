@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import PortfolioDetailPage from '@/app/(dashboard)/portfolios/[id]/page'
@@ -371,6 +371,48 @@ describe('somebody else\'s portfolio', () => {
     await waitFor(() => expect(requests('UpdateRule')).toHaveLength(1))
     expect(requests('UpdateRule')[0].updateMask).toBe('name,configuration')
     expect(screen.queryByRole('button', { name: /Edit details|Delete portfolio|Create a code/ })).toBeNull()
+  })
+
+  it('shows a viewer the budget on the page and in Cash flow, and an editor its form', async () => {
+    const budget = { budgetAmount: '2000', budgetCurrencyAssetId: 'coin' }
+    shared = [{ ...fund, ...budget }]
+    answers.GetAsset = { id: 'coin', symbol: 'COIN' }
+    answers.GetSpendingReport = { valueDecimals: 2, value: '50000' }
+    const line = '500.00 COIN of 2,000.00 COIN spent, 1,500.00 COIN left'
+    await showPage('fund')
+    expect(await screen.findByText(line)).toBeInTheDocument()
+    await openTab('Settings')
+    expect(await screen.findByText('2,000.00 COIN a month')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /budget/ })).toBeNull()
+    cleanup()
+
+    show(<CashflowPage />)
+    await screen.findByRole('combobox', { name: 'Portfolio' })
+    expect(screen.queryByRole('region', { name: 'Budget' })).toBeNull()
+    await choose('Portfolio', 'Trip fund · Shared by Ann Demo')
+    expect(await screen.findByText(line)).toBeInTheDocument()
+    cleanup()
+
+    shared = [{ ...fund, ...budget, access: EDIT }]
+    await showPage('fund')
+    await openTab('Settings')
+    // Removed, it is gone from the page without a reload.
+    answers.SetBudget = () => { shared = [{ ...fund, access: EDIT }]; return {} }
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove budget' }))
+    expect(await screen.findByRole('button', { name: 'Set budget' })).toBeInTheDocument()
+    await openTab('Overview')
+    expect(screen.queryByRole('region', { name: 'Budget' })).toBeNull()
+  })
+
+  it('has no trace of a budget on a backend without them', async () => {
+    own = [{ ...main, marks: undefined }]
+    shared = []
+    await showPage('main')
+    expect(screen.queryByRole('region', { name: 'Budget' })).toBeNull()
+    await openTab('Settings')
+    expect(await screen.findByText('Target allocation')).toBeInTheDocument()
+    expect(screen.queryByText('Monthly budget')).toBeNull()
+    expect(requests('GetSpendingReport')).toEqual([])
   })
 
   it('says what happened when the access was withdrawn meanwhile', async () => {

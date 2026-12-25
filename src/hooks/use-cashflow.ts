@@ -41,10 +41,10 @@ export function useIncome(portfolioId: string | undefined, { from, to }: Period)
   }
 }
 
-export function useSpending(portfolioId: string | undefined, { from, to }: Period, enabled = true) {
+export function useSpending(portfolioId: string | undefined, { from, to }: Period, enabled = true, quoteAssetId = 'usd') {
   return useQuery<GetSpendingReportResponse>({
-    queryKey: ['cashflow', 'spending', portfolioId ?? null, from, to],
+    queryKey: ['cashflow', 'spending', portfolioId ?? null, from, to, quoteAssetId],
     enabled: DEMO_MODE || enabled,
-    queryFn: DEMO_MODE ? async () => demoSpending(from, to) : () => getSpendingReport(from, to, portfolioId),
+    queryFn: DEMO_MODE ? async () => demoSpending(from, to) : () => getSpendingReport(from, to, portfolioId, quoteAssetId),
   })
 }

@@ -93,8 +93,7 @@ export function HoldingsSection({ asset }: { asset: Asset }) {
 
   // A positive signal only: the heatmap behind this list caps nothing, unlike
   // the coverage disclosure list.
-  const assetIsPriced =
-    summary?.holdings.find((h) => h.assetId === asset.id)?.unpriced === false
+  const pricedIds = new Set(summary?.holdings.find((h) => h.assetId === asset.id)?.pricedIds)
 
   const pricing = pricingLookup(asset.id, pricingStatuses, pricingResolved)
 
@@ -105,7 +104,7 @@ export function HoldingsSection({ asset }: { asset: Asset }) {
       h,
       asset,
       summary?.coverage,
-      assetIsPriced,
+      pricedIds.has(h.id),
       pricing,
       holdingPortfolio(h, accountById, portfolioById)
     )

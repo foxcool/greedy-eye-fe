@@ -77,6 +77,38 @@ describe('per-asset reason fallback', () => {
   })
 })
 
+// A market is weighed against all its owner has, so two owners may get two answers.
+describe('the same asset held by two people', () => {
+  const portfolio = (id: string, access?: Portfolio['access']): Portfolio => ({
+    id, userId: 'u', name: id, access, marks: { inTotal: true }, createdAt: '', updatedAt: '',
+  })
+  const own = portfolio('own')
+  const theirs = portfolio('theirs', 'PORTFOLIO_ACCESS_LEVEL_VIEW')
+  const other = portfolio('other', 'PORTFOLIO_ACCESS_LEVEL_VIEW')
+  const thin = (sharedPortfolioId?: string) => ({
+    unpriced: [{ holdingId: 'h-9', assetId: 'a-1', reason: 'UNPRICED_REASON_THIN_MARKET', sharedPortfolioId }],
+  })
+  const kind = (coverage: ReturnType<typeof thin>, isPriced: boolean, p?: Portfolio) =>
+    holdingStatus(holding, undefined, coverage, isPriced, undefined, p).kind
+
+  it.each([['in a portfolio', own], ['in none', undefined]])('does not take their reason for mine, %s', (_name, p) => {
+    expect(kind(thin('theirs'), true, p)).toBe('counted')
+    expect(kind(thin('theirs'), false, p)).toBe('unknown')
+    expect(kind(thin(), false, p)).toBe('unpriced')
+  })
+
+  it('does not take mine or a third one\'s for theirs', () => {
+    expect(kind(thin(), false, theirs)).toBe('unknown')
+    expect(kind(thin(), false, other)).toBe('unknown')
+    expect(kind(thin('theirs'), false, other)).toBe('unknown')
+    expect(kind(thin('theirs'), false, theirs)).toBe('unpriced')
+  })
+
+  it('takes the price of the position itself over a reason for another one', () => {
+    expect(kind(thin(), true, own)).toBe('counted')
+  })
+})
+
 // The asset page lists every holding raw, but reads price and coverage from the
 // cross-portfolio summary, which skips portfolios flagged out of totals. A
 // position in one must say so, instead of borrowing the verdict the summary

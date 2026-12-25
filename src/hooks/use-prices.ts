@@ -19,7 +19,7 @@ export function usePrices() {
     queryKey: ['prices', USE_BACKEND ? 'backend' : 'mock'],
     queryFn: async () => {
       if (!USE_BACKEND) {
-        return { prices: mockPrices, isLive: false }
+        return { prices: mockPrices, byPortfolio: {}, isLive: false }
       }
       // The same portfolios useInventory lists: a row there needs its price here.
       const [own, shared] = await Promise.all([listPortfolios(), listSharedPortfolios()])

@@ -65,14 +65,16 @@ describe('HoldingsTable', () => {
 
   it('shows a broker position as account name and amount, with no custody badge', () => {
     const accounts = [
-      { id: 'acc-broker', name: 'my broker', type: 'ACCOUNT_TYPE_BROKER' },
+      { id: 'acc-broker', name: 'my broker', type: 'ACCOUNT_TYPE_BROKER', portfolioId: 'p1' },
       { id: 'acc-bank', name: 'my bank', type: 'ACCOUNT_TYPE_BANK' },
     ] as Account[]
     const backendHoldings = [
       { id: 'h1', assetId: 'spy', accountId: 'acc-broker', amount: '200', decimals: 0 },
-      { id: 'h2', assetId: 'spy', accountId: 'acc-bank', amount: '100', decimals: 0 },
+      { id: 'h2', assetId: 'spy', accountId: 'acc-bank', portfolioId: 'p2', amount: '100', decimals: 0 },
     ] as Holding[]
     const [raw] = buildRawHoldings(backendHoldings, accounts, [])
+    // Its own portfolio, or else its account's.
+    expect(raw.sources.map((x) => x.portfolioId)).toEqual(['p1', 'p2'])
     holdings = [{
       assetId: 'spy', symbol: 'SPY', name: 'S&P 500 ETF', quantity: 300, price: 1, value: 300,
       percentage: 100, sources: raw.sources,

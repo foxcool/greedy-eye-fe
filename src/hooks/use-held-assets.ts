@@ -60,6 +60,8 @@ export interface HeldAsset {
   change24h?: number
   /** Counted, but no price the backend was willing to use. */
   unpriced: boolean
+  /** Some of the counted quantity has no such price, and the value is without it. */
+  partlyUnpriced?: boolean
 }
 
 /** The rows useHeldAssets returns, from its loaded inputs. */
@@ -126,6 +128,7 @@ export function aggregateHeld(
     const s = summaryById.get(row.assetId)
     if (s && row.state !== 'excluded') {
       row.unpriced = Boolean(s.unpriced)
+      row.partlyUnpriced = s.partlyUnpriced
       if (!s.unpriced) {
         row.value = s.value
         row.percentage = s.percentage

@@ -12,6 +12,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }))
 const seen: { auth?: ReturnType<typeof useAuth> } = {}
 let client: QueryClient
 let expired: boolean
+let session: string
 function Probe() {
   const auth = useAuth()
   useEffect(() => {
@@ -22,12 +23,13 @@ function Probe() {
 
 beforeEach(() => {
   expired = false
+  session = 'ann'
   replace.mockReset()
   vi.stubEnv('NEXT_PUBLIC_MOCK_USER_ID', '')
   vi.mocked(fetch).mockImplementation(async (input) => {
     if (expired) return new Response('{}', { status: 401 })
-    const verify = String(input).endsWith('/Verify')
-    return new Response(JSON.stringify(verify ? { email: 'ann@demo.test', roles: ['admin'] } : { email: 'bob@demo.test' }))
+    if (/\/(Login|Register)$/.test(String(input))) session = 'bob'
+    return Response.json({ userId: session, email: `${session}@demo.test` })
   })
 })
 

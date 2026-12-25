@@ -28,73 +28,55 @@ export async function register(email: string, password: string): Promise<Respons
   });
 }
 
-/** Throws unless the service ended the session: until then the person is still signed in. */
-export async function logout(): Promise<void> {
-  // A fixed user has no session to end.
-  if (process.env.NEXT_PUBLIC_MOCK_USER_ID) return;
-  const res = await fetch(`${AUTH_BASE}/Logout`, {
+/** A call about the cookie's session. A service that hangs must not hold the page with it. */
+function sessionCall(method: "Verify" | "Refresh" | "Logout"): Promise<Response> {
+  return fetch(`${AUTH_BASE}/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    // Empty: psina takes both tokens from the cookies.
     body: "{}",
     credentials: "include",
     signal: AbortSignal.timeout(10_000),
   });
+}
+
+/** Throws unless the service ended the session: until then the person is still signed in. */
+export async function logout(): Promise<void> {
+  // A fixed user has no session to end.
+  if (process.env.NEXT_PUBLIC_MOCK_USER_ID) return;
+  const res = await sessionCall("Logout");
   if (!res.ok) throw new Error(`Logout failed: HTTP ${res.status}`);
 }
 
 export interface AuthCheckResult {
   authenticated: boolean
+  /** Null while psina has not said it: a fixed user, or a sign-in that Verify did not follow. */
+  userId: string | null
   email: string | null
   roles: string[]
   /** Nobody said who is signed in: the network or the auth service is down. */
   noAnswer?: boolean
 }
 
-const UNAUTHENTICATED: AuthCheckResult = { authenticated: false, email: null, roles: [] }
+const UNAUTHENTICATED: AuthCheckResult = { authenticated: false, userId: null, email: null, roles: [] }
 const NO_ANSWER: AuthCheckResult = { ...UNAUTHENTICATED, noAnswer: true }
 const refused = (status: number) => status === 401 || status === 403
 
-interface VerifyBody {
-  email?: string
-  roles?: string[]
-}
-
 export async function checkAuth(): Promise<AuthCheckResult> {
   if (process.env.NEXT_PUBLIC_MOCK_USER_ID) {
-    return { authenticated: true, email: "demo@greedyeye.local", roles: [] }
+    return { authenticated: true, userId: null, email: "demo@greedyeye.local", roles: [] }
   }
-
-  try {
-    const res = await fetch(`${AUTH_BASE}/Verify`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-      credentials: "include",
-    })
-    if (res.ok) {
-      const body = (await res.json().catch(() => ({}))) as VerifyBody
-      return { authenticated: true, email: body.email ?? null, roles: body.roles ?? [] }
-    }
-    // Access token expired — attempt silent refresh via refresh cookie
-    if (res.status === 401) return refreshSession()
-    return refused(res.status) ? UNAUTHENTICATED : NO_ANSWER
-  } catch {
-    return NO_ANSWER
-  }
+  const found = await verify()
+  // Refused: the access token may only have expired, which the refresh cookie mends.
+  return found.authenticated || found.noAnswer ? found : refreshSession()
 }
 
-// Single Verify call without refresh retry (avoids refresh loops).
-async function checkAuthOnce(): Promise<AuthCheckResult> {
+async function verify(): Promise<AuthCheckResult> {
   try {
-    const res = await fetch(`${AUTH_BASE}/Verify`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-      credentials: "include",
-    })
+    const res = await sessionCall("Verify")
     if (!res.ok) return refused(res.status) ? UNAUTHENTICATED : NO_ANSWER
-    const body = (await res.json().catch(() => ({}))) as VerifyBody
-    return { authenticated: true, email: body.email ?? null, roles: body.roles ?? [] }
+    const body = (await res.json()) as { userId?: string; email?: string; roles?: string[] }
+    return { authenticated: true, userId: body.userId ?? null, email: body.email ?? null, roles: body.roles ?? [] }
   } catch {
     return NO_ANSWER
   }
@@ -122,6 +104,19 @@ export function startNewSession(): void {
   inflightRefresh = null
 }
 
+let shownUserId: string | null = null
+export function setShownUser(userId: string | null): void {
+  shownUserId = userId
+}
+
+/**
+ * Says whom the page shows. Tabs share the cookie, so the session may already be
+ * another person's; the server then answers 401 instead of acting for them. The
+ * header only ever refuses, it grants nothing.
+ */
+export const shownUserHeader = (): Record<string, string> =>
+  shownUserId ? { "X-Expected-User-Id": shownUserId } : {}
+
 /**
  * Renew the session and say whose it is: tabs share the cookie, so it may belong
  * to somebody who signed in elsewhere meanwhile. Only a refusal means that nobody
@@ -138,14 +133,8 @@ export function refreshSession(): Promise<AuthCheckResult> {
 
 async function doRefresh(): Promise<AuthCheckResult> {
   try {
-    // Psina reads refresh_token from psina_refresh cookie (body field empty → cookie fallback)
-    const res = await fetch(`${AUTH_BASE}/Refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-      credentials: "include",
-    });
-    if (res.ok) return checkAuthOnce()
+    const res = await sessionCall("Refresh")
+    if (res.ok) return verify()
     // 400: there is no refresh cookie. Any other 4xx, such as a proxy's 429, is
     // not a verdict on the session.
     return res.status === 400 || refused(res.status) ? UNAUTHENTICATED : NO_ANSWER

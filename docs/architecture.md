@@ -253,8 +253,16 @@ price RPC exists.
    No answer      → an ordinary request error; the session and the screen stay
 ```
 
-Only a refusal by the auth service ends a session. A network error, a 5xx or a
-proxy's 429 says nothing about it.
+Only a refusal by the auth service ends a session. A network error, a 5xx, a
+proxy's 429 or no answer in 10 seconds says nothing about it.
+
+A request says whom the page shows: `X-Expected-User-Id` with the id from Verify.
+Tabs share the cookie, so another person may have signed in without this tab
+knowing yet; the backend and psina then answer 401 to reads and writes alike, and
+steps 2 and 3 above show that person. The header grants nothing. It is absent
+while the id is not known (Verify did not answer the sign-in) and for a fixed
+user, and a server that does not know it ignores it. People are compared by this
+id, as an account may have no email.
 
 A request belongs to the session it was made in. `forgetSession()` starts a new
 one whenever the person may have changed, and whatever comes back for the old one

@@ -19,7 +19,7 @@ export function scaleConflicts(holdings: Pick<Holding, 'chain' | 'decimals'>[]):
   for (const h of holdings) {
     if (!h.chain) continue
     const scales = byChain.get(h.chain) ?? new Set<number>()
-    scales.add(h.decimals)
+    scales.add(h.decimals ?? 0)
     byChain.set(h.chain, scales)
   }
   return [...byChain]

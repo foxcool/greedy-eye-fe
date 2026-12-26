@@ -98,20 +98,25 @@ ansible var / compose label; keep it out of committed defaults.
 
 ## MCP server
 
-`greedy-eye-mcp` is a stdio binary (no container). Build it and point it at a
-backend; an MCP client (e.g. Claude) launches it.
+The MCP server is `eyectl mcp`, a stdio program (no container) that an MCP client
+launches. Every [backend release](https://github.com/foxcool/greedy-eye/releases)
+carries `eyectl`; to build it from a checkout:
 
 ```bash
-cd ../greedy-eye-mcp
-make build                       # → bin/server
+cd ../greedy-eye
+make eyectl                      # → bin/eyectl
 
 GREEDY_EYE_BACKEND_URL=https://${EYE_DOMAIN} \
 GREEDY_EYE_AUTH_TOKEN=psn_...   \
-  ./bin/server
+  ./bin/eyectl mcp
 ```
 
+The client's configuration, the tools and all the variables are in
+[eyectl.md](https://github.com/foxcool/greedy-eye/blob/main/docs/eyectl.md).
+
 - `GREEDY_EYE_BACKEND_URL` — backend base URL (`http://localhost:8080` direct, or the
-  Traefik host).
+  Traefik host). Anywhere but on this machine it has to be `https://`: over `http://`
+  the token goes in clear text.
 - `GREEDY_EYE_AUTH_TOKEN` — a psina personal access token (`psn_…`). Behind Traefik
   forwardAuth it is required; mint one at the FE `/settings` page. Empty for direct
   local access.

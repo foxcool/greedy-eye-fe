@@ -193,9 +193,9 @@ services:
     environment: { POSTGRES_USER: greedy_eye, POSTGRES_PASSWORD: password, POSTGRES_DB: greedy_eye }
 ```
 
-The MCP server is **not** a compose service — it is a stdio binary run on the host
-(`greedy-eye-mcp`, `make build`) pointed at the backend with a psina PAT. See
-[docs/development.md](docs/development.md#mcp-server).
+The MCP server is **not** a compose service — it is `eyectl mcp`, a stdio program
+from the backend's releases, run on the host and pointed at the backend with a psina
+PAT. See [docs/development.md](docs/development.md#mcp-server).
 
 ## License
 

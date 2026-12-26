@@ -80,7 +80,8 @@ export function HoldingForm({
   }, [open, initial, reset])
 
   function submit(values: FormValues) {
-    const assetDecimals = initial?.decimals ?? decimals
+    // The default is for a new holding only: one that came without decimals has 0.
+    const assetDecimals = initial ? (initial.decimals ?? 0) : decimals
     // Exact text-to-integer, no float: an unedited save of 1234.567890123456789012
     // used to go out as "1.2345678901234568e+21".
     let amountRaw: string

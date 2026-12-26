@@ -193,7 +193,7 @@ the client-side calculatePortfolio total for consistency.
 
 ## PAT / MCP auth (settings)
 
-psina personal access tokens (`psn_…`) let external apps (e.g. greedy-eye-mcp)
+psina personal access tokens (`psn_…`) let external apps (e.g. `eyectl mcp`)
 authenticate. Managed at `/settings` via `lib/auth/pat-api.ts` (relative POST to
 `/auth.v1.AuthService/*`, cookie session). psina accepts the session cookie for
 PAT-management RPCs (no Authorization header from the browser).

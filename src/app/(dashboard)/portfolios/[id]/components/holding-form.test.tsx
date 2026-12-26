@@ -17,9 +17,9 @@ const held: Holding = {
   updatedAt: '2026-09-30T00:00:00Z',
 }
 
-function renderForm(onSubmit = vi.fn()) {
+function renderForm(onSubmit = vi.fn(), initial = held) {
   render(
-    <HoldingForm open onOpenChange={() => {}} onSubmit={onSubmit} initial={held} asset={asset} accounts={[account]} />
+    <HoldingForm open onOpenChange={() => {}} onSubmit={onSubmit} initial={initial} asset={asset} accounts={[account]} />
   )
   return onSubmit
 }
@@ -41,6 +41,15 @@ describe('HoldingForm', () => {
       amountRaw: '1234567890123456789012',
       decimals: 18,
     })
+  })
+
+  it('keeps a holding without decimals whole: the server omits a zero', async () => {
+    const onSubmit = renderForm(vi.fn(), { ...held, amount: '42', decimals: undefined })
+    expect(screen.getByLabelText(/Amount/)).toHaveValue(42)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(onSubmit).toHaveBeenCalledWith({ assetId: 'as1', accountId: 'ac1', amountRaw: '42', decimals: 0 })
   })
 
   it('refuses more fraction digits than the asset carries instead of rounding', async () => {

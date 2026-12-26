@@ -210,7 +210,7 @@ export function HoldingsSection({ asset }: { asset: Asset }) {
                     <TableCell className="text-right tabular-nums">
                       {formatQuantity(qty)}
                       <span className="ml-1 text-xs text-muted-foreground">
-                        ·{h.decimals}d
+                        ·{h.decimals ?? 0}d
                       </span>
                     </TableCell>
                     {/* Shown even when the row is out of the total. The reader

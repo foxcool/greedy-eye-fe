@@ -74,6 +74,7 @@ export function EnterCode({ onShown, onDone }: {
           <p className="font-medium">
             {shown.adminNotice || 'An administrator of this instance can see all your portfolios and accounts.'}
           </p>
+          <p className="font-medium">The owner of this portfolio will see your full email address.</p>
           <label className="flex items-start gap-2">
             <input
               type="checkbox"

@@ -30,7 +30,7 @@ function StaleFlag() {
 
 function Leaf({ caption, leaf }: { caption: string; leaf: HeatmapBreadthLeaf }) {
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1">
       <span>{caption}</span>
       <span className="text-foreground">{leaf.label ?? leaf.nodeId}</span>
       <Change value={leaf.changePct ?? 0} />

@@ -1,0 +1,153 @@
+import type { Page } from '@playwright/test'
+import { BACKEND_MODE_PORT } from '../playwright.config'
+import { demoRunway } from '../src/lib/mocks/runway'
+import { demoYieldAlerts, demoYieldRates } from '../src/lib/mocks/yields'
+import type { GetHeatmapResponse, YieldKind } from '../src/lib/api/backend-types'
+import { test, expect, type FakeBackend } from './fixtures'
+
+// Nothing may leave its card, at any card size, from a phone to a desktop. The
+// demo has no names, prices or history, so this runs in backend mode with
+// invented answers.
+test.use({ baseURL: `http://localhost:${BACKEND_MODE_PORT}/app/` })
+
+// 768 is the narrowest card there is: the menu and the second column have both
+// just appeared.
+const WIDTHS = [320, 390, 695, 768, 820, 1024, 1280, 1440, 1920]
+
+const HOLDINGS: [symbol: string, name: string, price: number, change?: number][] = [
+  ['BTC', 'Bitcoin', 49524, 5.6],
+  ['ETH', 'Ethereum', 1572.37, -0.9],
+  ['DEMOLONGTICKER', 'Demo Token With An Unusually Long Name', 0.87, -13.9],
+  ['DEMO', 'Demo International Holdings Corporation', 1234567.89, 111.9],
+  ['USDX', 'Demo Dollar', 1, 0],
+  ['NEWX', 'Demo Asset Without History', 60.59],
+]
+
+const nodes = HOLDINGS.map(([label, , price, colorValue], i) => ({
+  id: label,
+  assetId: label,
+  label,
+  size: 9000 - i * 1000,
+  price,
+  colorValue,
+  members:
+    label === 'ETH'
+      ? [
+          { assetId: 'ETH', label: 'ETH', size: 5000 },
+          { assetId: 'WETH', label: 'WETH', size: 3000 },
+        ]
+      : [{ assetId: label, label, size: 9000 - i * 1000 }],
+}))
+
+const heatmap: GetHeatmapResponse = {
+  quoteAssetId: 'usd',
+  nodes,
+  coverage: { pricedCount: 6, unpricedCount: 103, pricesAsOf: '2026-01-01T03:31:00Z' },
+  breadth: {
+    upCount: 2,
+    pricedCount: 6,
+    unpricedCount: 103,
+    noHistoryCount: 1,
+    staleCount: 1,
+    weightedChangePct: 1.2,
+    best: { nodeId: 'DEMO', label: 'DEMO', changePct: 111.9 },
+    worst: { nodeId: 'DEMOLONGTICKER', label: 'DEMOLONGTICKER', changePct: -13.9, stale: true },
+  },
+}
+
+const TYPES = ['portfolio-value', 'interest-rates', 'top-holdings', 'heatmap', 'runway', 'yields']
+
+function answer(backend: FakeBackend, size: string) {
+  const widgets = TYPES.map((type, order) => ({ id: type, type, params: {}, order, size }))
+  Object.assign(backend.answers, {
+    GetSetting: () => ({ setting: { key: 'dashboard.v1', value: JSON.stringify({ version: 1, widgets }) } }),
+    GetHeatmap: () => heatmap,
+    ListAssets: () => ({ assets: HOLDINGS.map(([id, name]) => ({ id, name, symbol: id, tags: [] })) }),
+    ListPriceHistory: () => ({
+      prices: Array.from({ length: 40 }, (_, i) => ({
+        timestamp: new Date(Date.UTC(2026, 0, 1, i)).toISOString(),
+        last: String(100 + ((i * 7) % 11)),
+        decimals: 0,
+      })),
+    }),
+    CalculatePortfolioValue: () => ({
+      totalValueAmount: '1234567890',
+      decimals: 2,
+      excludedCount: 451,
+      excludedValueAmount: '4200000',
+    }),
+    GetMacroRates: () => ({
+      series: [
+        { series: 'fed_funds', available: true, value: '4.14', observationDate: '2026-01-01', source: 'fred' },
+        { series: 'cbr_key_rate', available: true, value: '14.25', observationDate: '2026-01-01', source: 'cbr' },
+      ],
+    }),
+    GetRunway: () => demoRunway,
+    GetYieldRates: (body: Record<string, unknown>) => demoYieldRates(body.kinds as YieldKind[], ''),
+    GetYieldAlerts: () => demoYieldAlerts,
+  })
+}
+
+/** What sticks out of its card, and where the columns of a table touch. */
+function layoutFaults(page: Page) {
+  return page.evaluate((types) => {
+    const faults: string[] = []
+    // Where the text is drawn, not the box it was given.
+    const inkOf = (node: Node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return [...range.getClientRects()].filter((r) => r.width > 0)
+    }
+    const cards = [...document.querySelectorAll<HTMLElement>('main .grid > div > div > *')]
+    if (cards.length !== types.length) faults.push(`${cards.length} cards instead of ${types.length}`)
+    cards.forEach((card, i) => {
+      const box = card.getBoundingClientRect()
+      const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const el = node instanceof Element ? node : node.parentElement!
+        // A tooltip lies over the page. Clipped text is cut at a box that is
+        // itself checked, and so is what a treemap draws.
+        if (el.closest('[role=tooltip]') || el.parentElement?.closest('svg')) continue
+        if (!(node instanceof Element) && getComputedStyle(el).overflowX !== 'visible') continue
+        // Text keeps off the border too; a box may touch it.
+        const [rects, inset] = node instanceof Element ? [[node.getBoundingClientRect()], -1] : [inkOf(node), 8]
+        if (rects.some((r) => r.width > 0 && (r.right > box.right - inset || r.left < box.left + inset))) {
+          faults.push(`${types[i]}: <${el.tagName.toLowerCase()}> "${el.textContent?.slice(0, 40)}" leaves the card`)
+        }
+      }
+    })
+    for (const row of document.querySelectorAll('main table tbody tr')) {
+      const drawn = [...row.querySelectorAll('svg')].map((svg) => svg.getBoundingClientRect())
+      const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+      for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+        const el = text.parentElement!
+        if (el.closest('[role=tooltip]')) continue
+        // Text cut to an ellipsis reports itself twice, whole and cut: take its box.
+        drawn.push(...(getComputedStyle(el).overflowX === 'visible' ? inkOf(text) : [el.getBoundingClientRect()]))
+      }
+      const seen = drawn.filter((r) => r.width > 0).sort((a, b) => a.left - b.left)
+      const touching = seen.some((a, i) =>
+        seen.slice(i + 1).some((b) => b.left - a.right < 3 && b.top < a.bottom - 2 && a.top < b.bottom - 2)
+      )
+      if (touching) faults.push(`columns touch in "${row.textContent}"`)
+    }
+    if (document.documentElement.scrollWidth > window.innerWidth) faults.push('the page scrolls sideways')
+    return faults
+  }, TYPES)
+}
+
+for (const size of ['s', 'm', 'l']) {
+  test(`dashboard widgets of size ${size} keep to their cards`, async ({ page, backend }) => {
+    test.setTimeout(120_000) // the dev server compiles the page on the first visit
+    answer(backend, size)
+    await page.goto('')
+    await expect(page.getByText('$49,524.00')).toBeVisible({ timeout: 60_000 })
+    await page.waitForLoadState('networkidle')
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 1200 })
+      await page.waitForTimeout(300) // the treemap follows its box
+      expect.soft(await layoutFaults(page), `at ${width} px`).toEqual([])
+    }
+  })
+}

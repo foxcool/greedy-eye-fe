@@ -5,9 +5,15 @@ import { CopyButton } from '@/components/ui/copy-button'
 
 const EYECTL_DOCS = 'https://github.com/foxcool/greedy-eye/blob/main/docs/eyectl.md'
 
-/** The token goes with every call, so any address but this machine's is given with https. */
-function overTls(address: string): string {
-  return address.replace(/^http:\/\/(?!(localhost|[\w.-]+\.localhost|127(\.\d+){3}|\[::1\])([:/]|$))/i, 'https://')
+/**
+ * What eyectl will not take unless told to by GREEDY_EYE_ALLOW_HTTP: it sends a token
+ * over http only to "localhost", spelled so, or to a loopback address. Another
+ * *.localhost name leads to this machine too, so for it there is an address that works.
+ */
+function httpWarning(address: string): { useInstead?: string } | undefined {
+  const [, host, port = ''] = /^http:\/\/(?:[^/?#]*@)?(\[[^\]]*\]|[^:/?#]*)(:\d+)?/i.exec(address) ?? []
+  if (host === undefined || /^(localhost|127(\.\d+){3}|\[::1\])$/.test(host)) return undefined
+  return /(^|\.)localhost\.?$/i.test(host) ? { useInstead: `http://localhost${port}` } : {}
 }
 
 /**
@@ -17,9 +23,9 @@ function overTls(address: string): string {
  */
 export function PatCreatedPanel({ token, onDismiss }: { token: string; onDismiss: () => void }) {
   // Empty when the app talks to the backend via a relative proxy path.
-  const backendUrl = overTls(
+  const backendUrl =
     process.env.NEXT_PUBLIC_API_URL || (typeof window !== 'undefined' ? window.location.origin : '')
-  )
+  const warning = httpWarning(backendUrl)
   const snippet = `GREEDY_EYE_BACKEND_URL=${backendUrl}\nGREEDY_EYE_AUTH_TOKEN=${token}`
 
   return (
@@ -53,6 +59,22 @@ export function PatCreatedPanel({ token, onDismiss }: { token: string; onDismiss
           </pre>
           <CopyButton value={snippet} label="Copy env" />
         </div>
+        {warning && (
+          <p className="text-xs text-amber-600 dark:text-amber-400">
+            {warning.useInstead ? (
+              <>
+                eyectl may refuse this name over http. On this machine, give{' '}
+                <code className="font-mono">{warning.useInstead}</code> instead.
+              </>
+            ) : (
+              <>
+                Over http the token travels in clear text, and eyectl may refuse to send it. On your own private
+                network or over a VPN, also set <code className="font-mono">GREEDY_EYE_ALLOW_HTTP=true</code>;
+                otherwise use https.
+              </>
+            )}
+          </p>
+        )}
       </div>
 
       <Button type="button" size="sm" onClick={onDismiss}>

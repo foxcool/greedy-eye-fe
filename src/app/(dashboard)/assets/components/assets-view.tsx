@@ -13,7 +13,7 @@ import { DEMO_MODE } from '@/lib/config/data-source'
 import { formatCurrency } from '@/lib/mocks'
 import { AssetForm } from './asset-form'
 import { CatalogTab, isVerdictFilter, type VerdictFilter } from './catalog-tab'
-import { MineTab } from './mine-tab'
+import { lacksPrice, MineTab } from './mine-tab'
 import { ReviewTab } from './review-tab'
 
 const TABS = ['mine', 'review', 'catalog'] as const
@@ -64,7 +64,7 @@ export function AssetsView() {
     return {
       mine: rows.length,
       review: rows.filter((r) => isFlagged(r.asset) && !isHumanVerdict(r.asset?.verdictSource)).length,
-      unpriced: rows.filter((r) => r.state !== 'excluded' && r.unpriced).length,
+      unpriced: rows.filter(lacksPrice).length,
     }
   }, [held])
 

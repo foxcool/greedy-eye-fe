@@ -19,6 +19,29 @@ describe('HeatTile', () => {
     const { container } = renderTile({ x: 0, y: 0, width: 200, height: 100, depth: 1, label: 'BTC', colorValue: 2.1 })
     expect(container.textContent).toBe('BTC+2.1%')
   })
+
+  it('says a dash in the neutral colour when the change is not known', () => {
+    const size = { x: 0, y: 0, width: 200, height: 100, depth: 1 }
+    const { container } = renderTile({ ...size, label: 'NEWX' })
+    expect(container.textContent).toBe('NEWX—')
+    const flat = renderTile({ ...size, label: 'USDX', colorValue: 0 }).container
+    expect(container.querySelector('rect')!.getAttribute('fill')).toBe(flat.querySelector('rect')!.getAttribute('fill'))
+  })
+})
+
+describe('HeatTooltip change', () => {
+  const datum = { id: 'n', name: 'n', label: 'NEWX', size: 10 }
+
+  it('says a dash without a market colour when the change is not known', () => {
+    render(<HeatTooltip active payload={[{ payload: datum }]} />)
+    expect(screen.getByText('—')).not.toHaveAttribute('style')
+    expect(screen.queryByText(/%/)).toBeNull()
+  })
+
+  it('still says a zero change that is known', () => {
+    render(<HeatTooltip active payload={[{ payload: { ...datum, colorValue: 0 } }]} />)
+    expect(screen.getByText('+0.0%')).toBeInTheDocument()
+  })
 })
 
 describe('HeatTooltip members', () => {

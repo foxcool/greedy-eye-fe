@@ -63,43 +63,50 @@ function outReason(row: HeldAsset): string {
   return `${row.excludedPositions} excluded, ${row.outOfTotalsPositions} ${flagged}`
 }
 
-function StateTag({ row }: { row: HeldAsset }) {
-  if (row.state === 'counted' && !row.unpriced && !row.partlyUnpriced) return null
+/** Counted, but some or all of it has no price. The Unpriced filter and its counts. */
+export function lacksPrice(row: HeldAsset): boolean {
+  return row.state !== 'excluded' && (row.unpriced || !!row.partlyUnpriced)
+}
+
+/** Why the row, or a part of it, is out of the total. */
+function OutTag({ row }: { row: HeldAsset }) {
+  if (row.state === 'counted') return null
   // Only by portfolio: nothing is wrong with the asset or the position.
   const byPortfolio = row.excludedPositions === 0
   const out = row.excludedPositions + row.outOfTotalsPositions
-  const [label, cls, title] =
+  // With a price missing as well, the value does not cover all of the rest.
+  const rest = lacksPrice(row) ? '.' : '; the value covers the rest.'
+  const [label, title] =
     row.state === 'excluded'
       ? [
           byPortfolio ? 'not in totals' : 'excluded',
-          byPortfolio ? 'text-muted-foreground' : 'text-destructive',
           row.outOfTotalsPositions === 0
             ? 'Not in the total: every position of this asset is excluded.'
             : byPortfolio
               ? `Not in the total: every position of this asset is ${outReason(row)}.`
               : `Not in the total: ${outReason(row)}.`,
         ]
-      : row.state === 'partial'
-        ? [
-            byPortfolio ? 'partly not in totals' : 'partly excluded',
-            byPortfolio ? 'text-muted-foreground' : 'text-destructive',
-            row.outOfTotalsPositions === 0
-              ? `${row.excludedPositions} of ${row.positions} positions are excluded; the value covers the rest.`
-              : `${out} of ${row.positions} positions are out of the total (${outReason(row)}); the value covers the rest.`,
-          ]
-        : row.partlyUnpriced
-        ? [
-            'partly unpriced',
-            'text-amber-600 dark:text-amber-400',
-            'Some of this amount has no price the backend was willing to use; the value covers the rest.',
-          ]
-        : [
-            'unpriced',
-            'text-amber-600 dark:text-amber-400',
-            'Counted but not valued: no price the backend was willing to use. It is not in the total.',
-          ]
+      : [
+          byPortfolio ? 'partly not in totals' : 'partly excluded',
+          row.outOfTotalsPositions === 0
+            ? `${row.excludedPositions} of ${row.positions} positions are excluded${rest}`
+            : `${out} of ${row.positions} positions are out of the total (${outReason(row)})${rest}`,
+        ]
+  return <Tag label={label} title={title} className={byPortfolio ? 'text-muted-foreground' : 'text-destructive'} />
+}
+
+/** Why what is counted has no value, or not a full one. */
+function PriceTag({ row }: { row: HeldAsset }) {
+  if (!lacksPrice(row)) return null
+  const [label, title] = row.unpriced
+    ? ['unpriced', 'Counted but not valued: no price the backend was willing to use. It is not in the total.']
+    : ['partly unpriced', 'Some of this amount has no price the backend was willing to use; the value covers the rest.']
+  return <Tag label={label} title={title} className="text-amber-600 dark:text-amber-400" />
+}
+
+function Tag({ label, title, className }: { label: string; title: string; className: string }) {
   return (
-    <span title={title} className={cn('text-[10px] uppercase tracking-wide font-semibold', cls)}>
+    <span title={title} className={cn('text-[10px] uppercase tracking-wide font-semibold', className)}>
       {label}
     </span>
   )
@@ -112,7 +119,7 @@ export function MineTab({ rows, isValuing }: { rows: HeldAsset[]; isValuing: boo
   const counts = useMemo(
     () => ({
       counted: rows.filter((r) => r.state !== 'excluded').length,
-      unpriced: rows.filter((r) => r.state !== 'excluded' && r.unpriced).length,
+      unpriced: rows.filter(lacksPrice).length,
       excluded: rows.filter((r) => r.state !== 'counted').length,
       all: rows.length,
     }),
@@ -126,7 +133,7 @@ export function MineTab({ rows, isValuing }: { rows: HeldAsset[]; isValuing: boo
         case 'counted':
           return r.state !== 'excluded'
         case 'unpriced':
-          return r.state !== 'excluded' && r.unpriced
+          return lacksPrice(r)
         case 'excluded':
           return r.state !== 'counted'
         default:
@@ -203,7 +210,8 @@ export function MineTab({ rows, isValuing }: { rows: HeldAsset[]; isValuing: boo
                           symbol={row.symbol}
                           name={row.name}
                         />
-                        <StateTag row={row} />
+                        <OutTag row={row} />
+                        <PriceTag row={row} />
                       </div>
                     </TableCell>
                     <TableCell className="text-right font-mono text-sm tabular-nums text-secondary-foreground">

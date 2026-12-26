@@ -17,7 +17,8 @@ interface TileDatum {
   /** What the tile says: the symbol, which two assets may share. */
   label: string
   size: number
-  colorValue: number
+  /** Absent when the change over the window is not known, which is not zero. */
+  colorValue?: number
   price?: number
   assetId?: string
   /** Rows behind a grouped tile; empty for an ordinary one. */
@@ -42,7 +43,8 @@ function tileText(change: number): string {
   return Math.abs(change) > 4 ? '#FFFFFF' : 'var(--foreground)'
 }
 
-export function formatChange(change: number): string {
+export function formatChange(change: number | undefined): string {
+  if (change === undefined) return '—'
   return `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`
 }
 
@@ -69,7 +71,7 @@ export type LeafClickHandler = (
 ) => void
 
 export function HeatTile(props: TileProps) {
-  const { x = 0, y = 0, width = 0, height = 0, label, colorValue = 0, assetId, depth, onLeafClick } = props
+  const { x = 0, y = 0, width = 0, height = 0, label, colorValue, assetId, depth, onLeafClick } = props
   // The treemap renders its root through the same content as the tiles. The
   // root has no label and no change, so drawing it put a stray "+0.0%" in the
   // middle of the map.
@@ -79,6 +81,8 @@ export function HeatTile(props: TileProps) {
   const showLabel = width > 52 && height > 26
   const showChange = showLabel && height > 44
   const clickable = Boolean(assetId && onLeafClick)
+  // An unknown change is drawn in the neutral colours of a flat one.
+  const textColor = tileText(colorValue ?? 0)
 
   // Focusable and Enter-activated, so the map is not a mouse-only way in. The
   // label is the tile's symbol; the tooltip that carries the numbers is hover-only.
@@ -103,26 +107,25 @@ export function HeatTile(props: TileProps) {
         width={Math.max(width - 2, 0)}
         height={Math.max(height - 2, 0)}
         rx={2}
-        fill={tileFill(colorValue)}
+        fill={tileFill(colorValue ?? 0)}
       />
       {showLabel && (
-        <text
-          x={x + width / 2}
-          y={y + height / 2 + (showChange ? -4 : 4)}
-          textAnchor="middle"
-          fill={tileText(colorValue)}
-          fontSize={Math.min(14, Math.max(10, width / 8))}
-          fontWeight={600}
-        >
-          {label}
-        </text>
+        // HTML, because SVG text has no ellipsis: a long symbol ran over both edges.
+        <foreignObject x={x + 3} y={y + height / 2 - (showChange ? 19 : 10)} width={width - 6} height={20}>
+          <div
+            className="truncate text-center font-semibold leading-5"
+            style={{ color: textColor, fontSize: Math.min(14, Math.max(10, width / 8)) }}
+          >
+            {label}
+          </div>
+        </foreignObject>
       )}
       {showChange && (
         <text
           x={x + width / 2}
           y={y + height / 2 + 14}
           textAnchor="middle"
-          fill={tileText(colorValue)}
+          fill={textColor}
           fontSize={11}
           opacity={0.85}
         >
@@ -144,7 +147,14 @@ export function HeatTooltip({ active, payload }: { active?: boolean; payload?: T
     <div className="rounded-md border border-border bg-popover px-3 py-2 text-sm shadow-md">
       <p className="font-medium text-popover-foreground">{datum.label}</p>
       <p className="text-muted-foreground tabular-nums">{formatCurrency(datum.size)}</p>
-      <p className="tabular-nums" style={{ color: datum.colorValue >= 0 ? 'var(--ge-up)' : 'var(--ge-down)' }}>
+      <p
+        className="text-muted-foreground tabular-nums"
+        style={
+          datum.colorValue === undefined
+            ? undefined
+            : { color: datum.colorValue >= 0 ? 'var(--ge-up)' : 'var(--ge-down)' }
+        }
+      >
         {formatChange(datum.colorValue)}
       </p>
       {datum.price !== undefined && (
@@ -180,7 +190,7 @@ export function Heatmap({ nodes, height = '100%', onLeafClick }: HeatmapProps) {
           name: n.id,
           label: n.label ?? n.id,
           size: n.size ?? 0,
-          colorValue: n.colorValue ?? 0,
+          colorValue: n.colorValue,
           price: n.price,
           assetId: n.assetId,
           members: groupedMembers(n),

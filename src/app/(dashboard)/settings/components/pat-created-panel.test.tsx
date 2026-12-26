@@ -19,16 +19,37 @@ describe('PatCreatedPanel', () => {
     )
   })
 
+  // The cases of eyectl's own rule for a token over http: internal/eyectl/config.
   it.each([
-    ['http://eye.example.com', 'https://eye.example.com'],
-    ['https://eye.example.com', 'https://eye.example.com'],
-    ['http://localhost.example.com', 'https://localhost.example.com'],
-    ['http://localhost:8080', 'http://localhost:8080'],
-    ['http://127.0.0.1:8080', 'http://127.0.0.1:8080'],
-  ])('gives %s as %s', (address, given) => {
+    ['https://eye.example.com', 'none'],
+    ['http://localhost:8080', 'none'],
+    ['http://localhost', 'none'],
+    ['http://127.0.0.1:8080', 'none'],
+    ['http://127.8.9.10', 'none'],
+    ['http://[::1]:8080', 'none'],
+    ['http://eye.example.com', 'clear text'],
+    ['HTTP://eye.example.com', 'clear text'],
+    ['http://localhost.example.com:8080', 'clear text'],
+    ['http://127.0.0.1.example.com', 'clear text'],
+    ['http://localhost@eye.example.com', 'clear text'],
+    ['http://192.0.2.1:8080', 'clear text'],
+    ['http://0.0.0.0:8080', 'clear text'],
+    ['http://[2001:db8::1]:8080', 'clear text'],
+    ['http://greedy-eye:8080', 'clear text'],
+    ['http://eye.localhost:8080', 'http://localhost:8080'],
+    ['http://eye.localhost', 'http://localhost'],
+    ['http://eye.localhost.:8080', 'http://localhost:8080'],
+    ['http://localhost.:8080', 'http://localhost:8080'],
+  ])('gives %s as it is and warns: %s', (address, warning) => {
     show(address)
     expect(screen.getByText(/GREEDY_EYE_BACKEND_URL/)).toHaveTextContent(
-      `GREEDY_EYE_BACKEND_URL=${given} GREEDY_EYE_AUTH_TOKEN=psn_demo`
+      `GREEDY_EYE_BACKEND_URL=${address} GREEDY_EYE_AUTH_TOKEN=psn_demo`
     )
+    expect(screen.queryAllByText(/in clear text/)).toHaveLength(warning === 'clear text' ? 1 : 0)
+    // Named in the warning only: the snippet above must not turn it on by itself.
+    expect(screen.queryAllByText('GREEDY_EYE_ALLOW_HTTP=true')).toHaveLength(warning === 'clear text' ? 1 : 0)
+    const instead = screen.queryByText(/On this machine, give/)
+    if (warning.startsWith('http')) expect(instead!.querySelector('code')).toHaveTextContent(new RegExp(`^${warning}$`))
+    else expect(instead).toBeNull()
   })
 })

@@ -23,7 +23,7 @@ const WINDOW_LABEL = `${WINDOW_DAYS}d`
 // beside the menu is narrower than a phone. The sparkline goes first, then the
 // change moves under the price and the name under the symbol.
 const SPARKLINE_CELL = 'hidden pl-2 @sm:table-cell'
-const FIGURES = 'flex flex-col items-end @2xs:flex-row @2xs:justify-end'
+const FIGURES = 'flex flex-col items-end @2xs:flex-row @2xs:justify-end @2xs:gap-2'
 const CHANGE = '@2xs:min-w-16'
 
 const ROWS_BY_SIZE = { s: 5, m: 8, l: 12 } as const

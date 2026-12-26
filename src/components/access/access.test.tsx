@@ -10,6 +10,7 @@ import { AssetsView } from '@/app/(dashboard)/assets/components/assets-view'
 import { HoldingsSection } from '@/app/(dashboard)/assets/[id]/components/holdings-section'
 import { PricesView } from '@/components/prices/prices-view'
 import { BalanceHeatmap } from '@/components/heatmap/balance-heatmap'
+import { HoldingsTable } from '@/components/portfolio/holdings-table'
 import { PortfolioValueHeader } from '@/components/portfolio/portfolio-value-header'
 import type { Asset, Portfolio } from '@/lib/api/backend-types'
 import { EnterCodeButton } from './enter-code'
@@ -41,6 +42,11 @@ class Refusal {
 }
 const NOT_FOUND = new Refusal(404, { code: 'not_found', message: 'portfolio not found' })
 const NO_ROUTE = new Refusal(404, {})
+/** What a backend up to 0.38 says to a figure asked for with no portfolio named. */
+const NAME_ONE = new Refusal(400, { code: 'invalid_argument', message: 'portfolio_id is required' })
+/** The same code about something else. */
+const BAD_REQUEST = new Refusal(400, { code: 'invalid_argument', message: 'the request is malformed' })
+let onlyByPortfolio: boolean
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn()
@@ -48,6 +54,7 @@ beforeEach(() => {
   own = [main, paper]
   shared = [fund]
   held = {}
+  onlyByPortfolio = false
   answers = {}
   sent = []
   vi.mocked(fetch).mockImplementation(async (input, init) => {
@@ -57,7 +64,6 @@ beforeEach(() => {
     const fixed: Record<string, unknown> = {
       ListPortfolios: { portfolios: body.sharedWithMe ? shared : own, ...(body.sharedWithMe ? (answers.lost as object) : {}) },
       GetPortfolio: { ...[...own, ...shared].find((p) => p.id === body.id), marks: undefined },
-      CalculatePortfolioValue: { totalValueAmount: { main: '10000', paper: '700', fund: '50000' }[body.portfolioId as string], decimals: 2 },
       ListAccounts: { accounts: [{ id: `acc-${body.portfolioId ?? 'own'}`, name: 'Demo wallet', type: 'ACCOUNT_TYPE_WALLET' }] },
       ListPortfolioAccess: {},
       ListHoldings: { holdings: holdingsFor(body) },
@@ -65,11 +71,48 @@ beforeEach(() => {
       GetHeatmap: { nodes: [{ id: 'n', label: 'COIN', assetId: 'coin', size: 10, price: 5, colorValue: 1 }], quoteAssetId: 'usd' },
     }
     const given = answers[method]
-    const answer = typeof given === 'function' ? (given(body) ?? fixed[method]) : method in answers ? given : (fixed[method] ?? {})
+    const usual = (b: Record<string, unknown>) =>
+      method === 'CalculatePortfolioValue'
+        ? { totalValueAmount: { main: '10000', paper: '700', fund: '50000' }[b.portfolioId as string], decimals: 2 }
+        : (fixed[method] ?? {})
+    const one = (b: Record<string, unknown>) =>
+      typeof given === 'function' ? (given(b) ?? usual(b)) : method in answers ? given : usual(b)
+    const nameless = method === 'CalculatePortfolioValue' && !body.portfolioId
+      || method === 'GetIncomeReport' && !body.portfolioId && !body.accountId
+    const answer = nameless && onlyByPortfolio ? NAME_ONE
+      : nameless && method === 'CalculatePortfolioValue' ? totalOf(one)
+      : method === 'GetHeatmap' && body.splitRows && !body.scopeId && !(given instanceof Refusal) ? { nodes: nodesOf(one) }
+      : one(body)
     if (answer instanceof Refusal) return new Response(JSON.stringify(answer.body), { status: answer.status })
     return new Response(JSON.stringify(answer))
   })
 })
+
+const counted = () => [...own, ...shared].filter((p) => p.marks?.inTotal)
+
+// The total as the backend gives it: the marked portfolios and, under no id, what
+// lies in none, which its test names by answering for undefined.
+type Value = { totalValueAmount?: string; decimals?: number; coverage?: { pricedCount?: number; unpricedCount?: number; unpriced?: object[]; unpricedTruncated?: boolean } }
+function totalOf(one: (b: Record<string, unknown>) => unknown) {
+  const parts = [undefined, ...counted().map((p) => p.id)].map((portfolioId) => ({ portfolioId, value: one({ portfolioId }) as Value }))
+  const refused = parts.find((p) => p.value instanceof Refusal)
+  if (refused) return refused.value
+  const sum = (of: (v: Value) => number | undefined) => parts.reduce((n, p) => n + (of(p.value) ?? 0), 0)
+  return {
+    totalValueAmount: String(sum((v) => Number(v.totalValueAmount ?? 0))), decimals: parts.at(-1)!.value.decimals,
+    coverage: {
+      pricedCount: sum((v) => v.coverage?.pricedCount), unpricedCount: sum((v) => v.coverage?.unpricedCount),
+      unpriced: parts.flatMap((p) => (p.value.coverage?.unpriced ?? []).map((u) => ({ ...u, portfolioId: p.portfolioId }))),
+      unpricedTruncated: parts.some((p) => p.value.coverage?.unpricedTruncated),
+    },
+    portfolios: counted().map((p) => ({ id: p.id, name: p.name })),
+  }
+}
+
+/** The balance map by portfolio, split into rows, which the prices are taken from. */
+const nodesOf = (one: (b: Record<string, unknown>) => unknown) =>
+  [undefined, ...counted().map((p) => p.id)].flatMap((scopeId) =>
+    ((one({ scopeId }) as { nodes?: object[] }).nodes ?? []).map((n) => ({ ...n, parentId: scopeId ?? 'unassigned' })))
 
 // Own positions without a portfolio named; of the total, the marked ones too.
 function holdingsFor(body: Record<string, unknown>) {
@@ -156,7 +199,7 @@ describe('the total', () => {
       </>
     )
     expect(await screen.findByText('$100')).toBeInTheDocument()
-    const maps = () => requests('GetHeatmap').filter((r) => r.scope === 'HEATMAP_SCOPE_BALANCE').length
+    const maps = () => requests('GetHeatmap').filter((r) => r.scope === 'HEATMAP_SCOPE_BALANCE' && !r.splitRows).length
     await waitFor(() => expect(maps()).toBe(1))
     answers.SetPortfolioMarks = () => { shared = [{ ...fund, marks: { inTotal: true, inRunway: true } }]; return {} }
     await userEvent.click(await screen.findByRole('checkbox', { name: 'In my total: Trip fund' }))
@@ -164,7 +207,50 @@ describe('the total', () => {
     expect(maps()).toBeGreaterThan(1)
   })
 
-  it('says it is short of a portfolio whose valuation failed', async () => {
+  it.each([
+    ['a server error', new Refusal(500, {})],
+    ['a refusal of something else', BAD_REQUEST],
+  ])('says it failed on %s, and does not go back to adding up portfolios', async (_, refusal) => {
+    answers.CalculatePortfolioValue = refusal
+    show(<PortfolioValueHeader />)
+    expect(await screen.findByText('Failed to load portfolio')).toBeInTheDocument()
+    expect(requests('CalculatePortfolioValue')).toEqual([{ quoteAssetId: 'usd' }])
+  })
+
+  it('fails with the map of prices, and does not call every position unpriced', async () => {
+    held = { main: 20 }
+    answers.GetHeatmap = new Refusal(500, {})
+    show(<><PortfolioValueHeader /><HoldingsTable /></>)
+    expect(await screen.findByText('Failed to load portfolio')).toBeInTheDocument()
+    expect(requests('CalculatePortfolioValue')).toHaveLength(1)
+    expect(screen.queryByText('COIN')).toBeNull()
+    expect(screen.queryByText(/unpriced/i)).toBeNull()
+  })
+
+  it('counts, prices and gives a share to what lies in no portfolio', async () => {
+    own = []
+    shared = []
+    held = { own: 20 }
+    answers.CalculatePortfolioValue = () => ({ totalValueAmount: '20000', decimals: 2 })
+    show(<><AssetsView /><PortfolioValueHeader /></>)
+    expect(await screen.findByText('$200', { selector: '.text-3xl' })).toBeInTheDocument()
+    const row = within((await screen.findByText('Demo coin')).closest('tr')!)
+    // Half of the total on screen, whatever the rows add up to.
+    await waitFor(() => expect(row.getByText('50.0%')).toBeInTheDocument())
+    expect(row.getByText('$100')).toBeInTheDocument()
+  })
+
+  it('is asked for once, however many portfolios there are', async () => {
+    own = Array.from({ length: 10 }, (_, i) => ({ ...main, id: `p${i}` }))
+    shared = []
+    show(<PortfolioValueHeader />)
+    await screen.findByText('Total portfolio value')
+    expect(requests('CalculatePortfolioValue')).toHaveLength(1)
+    expect(requests('GetHeatmap')).toHaveLength(1)
+  })
+
+  it('is short of a portfolio whose valuation failed on a backend that values them one by one, and says so', async () => {
+    onlyByPortfolio = true
     shared = [{ ...fund, marks: { inTotal: true } }]
     answers.CalculatePortfolioValue = (b: { portfolioId: string }) => (b.portfolioId === 'fund' ? new Refusal(500, {}) : undefined)
     show(<PortfolioValueHeader />)
@@ -204,14 +290,25 @@ describe('the total', () => {
   it('leaves out what is not marked', async () => {
     show(<PortfolioValueHeader />)
     expect(await screen.findByText('$100')).toBeInTheDocument()
-    expect(requests('CalculatePortfolioValue').map((r) => r.portfolioId)).toEqual(['main'])
+    expect(requests('CalculatePortfolioValue')).toEqual([{ quoteAssetId: 'usd' }])
+  })
+
+  it('leaves out what is not marked on a backend that values portfolios one by one', async () => {
+    onlyByPortfolio = true
+    show(<PortfolioValueHeader />)
+    expect(await screen.findByText('$100')).toBeInTheDocument()
+    expect(requests('CalculatePortfolioValue').map((r) => r.portfolioId)).toEqual([undefined, 'main'])
   })
 })
 
 // The same coin in the reader's portfolio, in somebody else's that counts in the
 // total, and in an account of the reader's in no portfolio. The backend prices it for
 // one owner and finds the market too thin for the other. Invented figures.
-describe('a coin priced for one owner and not for the other', () => {
+describe.each([
+  ['a backend that gives the total', false],
+  ['one that values portfolios one by one', true],
+])('a coin priced for one owner and not for the other, on %s', (_, old) => {
+  beforeEach(() => { onlyByPortfolio = old })
   const position = (id: string, assetId: string, amount: number, portfolioId?: string) => ({
     id, assetId, amount: String(amount), decimals: 0, accountId: `acc-${portfolioId ?? 'own'}`, portfolioId,
   })
@@ -234,10 +331,11 @@ describe('a coin priced for one owner and not for the other', () => {
         ? [{ ...wallet, id: 'acc-fund', name: 'Their wallet' }]
         : [{ ...wallet, id: 'acc-main', name: 'My wallet', portfolioId: 'main' }, { ...wallet, id: 'acc-own', name: 'Loose wallet' }],
     })
-    answers.GetHeatmap = (b: { scopeId: string }) => ({ nodes: b.scopeId === pricedIn ? [COIN, BASE] : [], quoteAssetId: 'usd' })
-    answers.CalculatePortfolioValue = (b: { portfolioId: string }) => {
+    // What lies in no portfolio is the reader's, as main is.
+    answers.GetHeatmap = (b: { scopeId?: string }) => ({ nodes: (b.scopeId ?? 'main') === pricedIn ? [COIN, BASE] : [], quoteAssetId: 'usd' })
+    answers.CalculatePortfolioValue = (b: { portfolioId?: string }) => {
       const at = positions.filter((p) => p.portfolioId === b.portfolioId)
-      return b.portfolioId === pricedIn
+      return (b.portfolioId ?? 'main') === pricedIn
         ? { totalValueAmount: String(at.reduce((n, p) => n + Number(p.amount), 0)), decimals: 0, coverage: { pricedCount: at.length } }
         : {
             totalValueAmount: '0', decimals: 0,
@@ -678,8 +776,23 @@ describe('Cash flow', () => {
     show(<CashflowPage />)
     expect(await screen.findByText(/\$70\.00 in 2 transfers to people who share portfolios with you both ways, 1 of them without a price/)).toBeInTheDocument()
     expect(screen.getByText('2026-01-05 $70.00 to demo-address')).toBeInTheDocument()
-    await waitFor(() => expect(requests('GetIncomeReport').map((r) => r.portfolioId ?? r.accountId)).toEqual(['main', 'fund', 'acc-own']))
+    await waitFor(() => expect(requests('GetIncomeReport')).toHaveLength(1))
+    expect(requests('GetIncomeReport')[0]).not.toHaveProperty('portfolioId')
     expect(requests('GetSpendingReport')[0]).not.toHaveProperty('portfolioId')
+  })
+
+  it('shows a refusal of something else, and does not go back to asking by portfolio', async () => {
+    answers.GetIncomeReport = BAD_REQUEST
+    show(<CashflowPage />)
+    expect(await screen.findByText('Income unavailable: the request is malformed')).toBeInTheDocument()
+    expect(requests('GetIncomeReport')).toHaveLength(1)
+  })
+
+  it('sums the income by portfolio and account on a backend that cannot', async () => {
+    onlyByPortfolio = true
+    show(<CashflowPage />)
+    await screen.findByText(/No income is on record/)
+    expect(requests('GetIncomeReport').map((r) => r.portfolioId ?? r.accountId)).toEqual([undefined, 'main', 'fund', 'acc-own'])
   })
 
   it('asks for the spending of the chosen portfolio, and leaves its health to its owner', async () => {

@@ -43,6 +43,15 @@ const codeOf = (error: unknown) =>
 export const isMissingCall = (error: unknown) =>
   (error instanceof ApiError && error.status === 404 && !codeOf(error)) || codeOf(error) === 'unimplemented'
 
+/**
+ * For a figure asked for with no portfolio named. A backend up to 0.38 refuses
+ * that and says the id is required; any other failure stays one.
+ */
+export function nullIfOnlyByPortfolio(error: unknown): null {
+  if (codeOf(error) === 'invalid_argument' && (error as ApiError).message.includes('portfolio_id')) return null
+  throw error
+}
+
 export const isNotFound = (error: unknown) => codeOf(error) === 'not_found'
 
 /** What a refused read of one portfolio means to the reader. */

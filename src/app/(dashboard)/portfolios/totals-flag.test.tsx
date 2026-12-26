@@ -38,6 +38,10 @@ beforeEach(() => {
   vi.mocked(fetch).mockImplementation(async (input, init) => {
     const url = String(input)
     const req = JSON.parse(String(init?.body ?? '{}'))
+    // A backend without marks has no total of the reader's either.
+    if (url.endsWith('/CalculatePortfolioValue') && !req.portfolioId) {
+      return new Response(JSON.stringify({ code: 'invalid_argument', message: 'portfolio_id is required' }), { status: 400 })
+    }
     const body = url.endsWith('/ListPortfolios') ? { portfolios: [real, paper] }
       : url.endsWith('/ListHoldings') ? {
           holdings: holdings.filter((h) =>
@@ -69,7 +73,7 @@ describe('a portfolio flagged out of totals', () => {
     expect(await screen.findByText('$1,000')).toBeInTheDocument()
     expect(screen.getByText('1 assets')).toBeInTheDocument()
 
-    expect(requestsTo('CalculatePortfolioValue').map((r) => r.portfolioId)).toEqual(['real'])
+    expect(requestsTo('CalculatePortfolioValue').map((r) => r.portfolioId)).toEqual([undefined, 'real'])
     expect(requestsTo('ListHoldings')[0]).toMatchObject({ omitExcludedFromTotals: true })
   })
 

@@ -1,6 +1,7 @@
 // Connect-RPC endpoints for PortfolioService.
 // All methods use POST to /eye.v1.PortfolioService/<Method>.
 import { apiClient } from './client'
+import { nullIfOnlyByPortfolio } from '@/lib/portfolios/access'
 import type { Portfolio, Holding, Account, AccountHealthResponse, GetBurnResponse, PortfolioValueResponse, Provider } from './backend-types'
 
 const RPC = (method: string) => `/eye.v1.PortfolioService/${method}`
@@ -69,6 +70,13 @@ export async function calculatePortfolioValue(
     portfolioId,
     quoteAssetId,
   })
+}
+
+/** Everything the reader counts in their total, or null from a backend that values one portfolio at a time. */
+export async function calculateMyTotal(quoteAssetId = 'usd'): Promise<PortfolioValueResponse | null> {
+  return apiClient
+    .post<PortfolioValueResponse>(RPC('CalculatePortfolioValue'), { quoteAssetId })
+    .catch(nullIfOnlyByPortfolio)
 }
 
 // --- Holdings ---

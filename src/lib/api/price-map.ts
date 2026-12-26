@@ -4,7 +4,8 @@
 // returns every held position with its unit price and change % in one call
 // per portfolio. Prices are stored server-side and refreshed by the backend
 // scheduler, so the browser never talks to price providers directly.
-import { getPortfolioHeatmap } from './analytics-api'
+import { getBalanceHeatmap, getPortfolioHeatmap } from './analytics-api'
+import type { HeatmapNode } from './backend-types'
 
 export type PriceMap = Record<string, { price: number; change24h: number }>
 
@@ -49,13 +50,33 @@ export async function fetchPortfolioPriceMap(portfolioIds: string[]): Promise<Pr
 
   const byPortfolio: Record<string, PriceMap> = {}
   heatmaps.forEach((heatmap, i) => {
-    const prices: PriceMap = (byPortfolio[portfolioIds[i]] = {})
-    for (const node of heatmap?.nodes ?? []) {
-      if (!node.assetId || node.price === undefined) continue
-      prices[node.assetId] = { price: node.price, change24h: node.colorValue ?? 0 }
-    }
+    byPortfolio[portfolioIds[i]] = {}
+    addPrices(byPortfolio, heatmap?.nodes, () => portfolioIds[i])
   })
   const prices: PriceMap = Object.assign({}, ...Object.values(byPortfolio))
 
   return { prices, byPortfolio, isLive: heatmaps.some((h) => h !== null) }
+}
+
+/** The key in byPortfolio of positions in no portfolio: the backend's name for that group. */
+export const OUTSIDE = 'unassigned'
+
+/**
+ * The same for everything in the reader's total, by one request. A failure is
+ * thrown: without this map every position would pass for one without a price.
+ */
+export async function fetchMyPriceMap(): Promise<PriceMapResult['byPortfolio']> {
+  const { nodes } = await getBalanceHeatmap({
+    window: 'HEATMAP_WINDOW_24H', splitRows: true, groupBy: 'HEATMAP_GROUP_BY_PORTFOLIO',
+  })
+  const byPortfolio: Record<string, PriceMap> = {}
+  addPrices(byPortfolio, nodes, (node) => node.parentId ?? OUTSIDE)
+  return byPortfolio
+}
+
+function addPrices(byPortfolio: Record<string, PriceMap>, nodes: HeatmapNode[] = [], portfolioOf: (node: HeatmapNode) => string) {
+  for (const node of nodes) {
+    if (!node.assetId || node.price === undefined) continue
+    ;(byPortfolio[portfolioOf(node)] ??= {})[node.assetId] = { price: node.price, change24h: node.colorValue ?? 0 }
+  }
 }

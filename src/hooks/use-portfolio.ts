@@ -222,7 +222,11 @@ export function useHoldings(
         comparison = a.percentage - b.percentage
         break
       case 'change':
-        comparison = (a.change24h || 0) - (b.change24h || 0)
+        // Not known is neither the largest nor the smallest: last either way.
+        if (a.change24h === undefined || b.change24h === undefined) {
+          return Number(a.change24h === undefined) - Number(b.change24h === undefined)
+        }
+        comparison = a.change24h - b.change24h
         break
     }
     return direction === 'desc' ? -comparison : comparison

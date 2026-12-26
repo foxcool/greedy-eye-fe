@@ -215,7 +215,7 @@ describe('the footer', () => {
       notes: ['a note from the backend'],
     })
     for (const text of [
-      'portfolio total of $31,000.00',
+      'Not counted, of the $31,000.00 you keep in your runway:',
       'Locked: $7,000.00',
       'Unflagged: $4,000.00',
       'Excluded: 3 holdings, $123.00',

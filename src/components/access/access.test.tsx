@@ -9,9 +9,12 @@ import { DashboardView } from '@/components/dashboard/dashboard-view'
 import { AssetsView } from '@/app/(dashboard)/assets/components/assets-view'
 import { HoldingsSection } from '@/app/(dashboard)/assets/[id]/components/holdings-section'
 import { PricesView } from '@/components/prices/prices-view'
+import { RunwayWidget } from '@/components/dashboard/widgets/runway-widget'
 import { BalanceHeatmap } from '@/components/heatmap/balance-heatmap'
+import { AllocationBars } from '@/components/portfolio/allocation-bars'
 import { HoldingsTable } from '@/components/portfolio/holdings-table'
 import { PortfolioValueHeader } from '@/components/portfolio/portfolio-value-header'
+import { useHoldings } from '@/hooks/use-portfolio'
 import type { Asset, Portfolio } from '@/lib/api/backend-types'
 import { EnterCodeButton } from './enter-code'
 import { LostMarks } from './lost-marks'
@@ -207,6 +210,40 @@ describe('the total', () => {
     expect(maps()).toBeGreaterThan(1)
   })
 
+  it('prices what the second of two marks brings in, set while the map is still read after the first', async () => {
+    const trip = { ...fund, id: 'trip', name: 'Second fund' }
+    shared = [fund, trip]
+    held = { main: 20, fund: 10, trip: 10 }
+    answers.SetPortfolioMarks = (b: { portfolioId: string }) => {
+      shared = shared.map((p) => (p.id === b.portfolioId ? { ...p, marks: { inTotal: true, inRunway: true } } : p))
+      return {}
+    }
+    show(<><PortfolioList /><HoldingsTable /></>)
+    const coin = async () => (await screen.findByText('Demo coin')).closest('tr')!
+    await waitFor(async () => expect(await coin()).toHaveTextContent('$100'))
+
+    // The map asked for after the first mark knows nothing of the second, and comes late.
+    let release = () => {}
+    const late = new Promise<void>((r) => (release = r))
+    const plain = vi.mocked(fetch).getMockImplementation()!
+    let maps = 0
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const answer = await plain(input, init)
+      if (String(input).endsWith('/GetHeatmap') && ++maps === 1) await late
+      return answer
+    })
+    await userEvent.click(screen.getByRole('checkbox', { name: 'In my total: Trip fund' }))
+    await waitFor(() => expect(maps).toBe(1))
+    const reads = requests('ListHoldings').length
+    await userEvent.click(screen.getByRole('checkbox', { name: 'In my total: Second fund' }))
+    await waitFor(() => expect(requests('ListHoldings').length).toBeGreaterThan(reads))
+    await act(async () => release())
+
+    await waitFor(async () => expect(await coin()).toHaveTextContent('40'))
+    expect(await coin()).toHaveTextContent('$200')
+    expect(await coin()).not.toHaveTextContent('unpriced')
+  })
+
   it.each([
     ['a server error', new Refusal(500, {})],
     ['a refusal of something else', BAD_REQUEST],
@@ -361,8 +398,8 @@ describe.each([
     expect(coin.getByText('25.0%')).toBeInTheDocument()
     expect(coin.getByText('partly unpriced')).toBeInTheDocument()
     expect((await row('Demo base')).getByText('75.0%')).toBeInTheDocument()
-    // A quarter of the money moved by 10%.
-    expect(screen.getByText('+2.5% ($100) 24h')).toBeInTheDocument()
+    // 1,000 of the 4,000 was a tenth less a day ago.
+    expect(screen.getByText('+2.3% ($91) 24h')).toBeInTheDocument()
   })
 
   it('names each position by its own answer', async () => {
@@ -408,6 +445,119 @@ describe.each([
     world({ pricedIn: 'fund', positions })
     show(<AssetsView />)
     await waitFor(async () => expect((await row('Demo coin')).getByText('$900,000')).toBeInTheDocument())
+  })
+})
+
+// Three coins: one that rose, one the backend says did not move, and one whose change
+// it does not know: no history, or an exact zero from a backend up to 0.38.0.
+describe('a change over 24 hours that is not known', () => {
+  const COINS = [
+    { id: 'up', assetId: 'up', price: 1, colorValue: 25 },
+    { id: 'flat', assetId: 'flat', price: 1, colorValue: 0 },
+    { id: 'new', assetId: 'new', price: 1 },
+  ]
+  const nameOf = (id: string) => `Demo ${id}`
+  const changeOf = async (id: string) =>
+    within((await screen.findByText(nameOf(id))).closest('tr')!).getAllByRole('cell')
+  beforeEach(() => {
+    shared = []
+    answers.ListAssets = { assets: COINS.map((c) => ({ id: c.id, symbol: c.id, name: nameOf(c.id) })) }
+    answers.ListHoldings = (b: { portfolioId?: string }) => ({
+      holdings: b.portfolioId === 'paper' ? [] : COINS.map((c, i) => ({
+        id: c.id, assetId: c.id, amount: String(500 - 100 * i), decimals: 0, accountId: 'acc-own', portfolioId: 'main',
+      })),
+    })
+    answers.GetHeatmap = (b: { scopeId?: string }) => ({ nodes: b.scopeId === 'main' ? COINS : [], quoteAssetId: 'usd' })
+    answers.CalculatePortfolioValue = (b: { portfolioId?: string }) => ({ totalValueAmount: b.portfolioId === 'main' ? '1200' : '0', decimals: 0 })
+  })
+
+  it.each([
+    ['Assets', AssetsView, 4],
+    ['Portfolios', HoldingsTable, 6],
+    ['Prices', PricesView, 3],
+  ])('is a neutral dash on %s, and a real zero stays +0.0%%', async (_, View, column) => {
+    show(<View />)
+    await waitFor(async () => expect((await changeOf('up'))[column]).toHaveTextContent('+25.0%'))
+    expect((await changeOf('flat'))[column]).toHaveTextContent('+0.0%')
+    const unknown = (await changeOf('new'))[column]
+    expect(unknown).toHaveTextContent('—')
+    expect(unknown).toHaveClass('text-muted-foreground')
+    // Its price is known all the same.
+    expect((await changeOf('new')).some((cell) => /^\$1\.0/.test(cell.textContent!) || cell.textContent === '$300')).toBe(true)
+  })
+
+  it('is a neutral dash on the allocation bars', async () => {
+    show(<AllocationBars />)
+    const beside = async (id: string) => (await screen.findByText(id)).closest('div')!
+    expect(await beside('up')).toHaveTextContent('+25.0%')
+    expect(await beside('flat')).toHaveTextContent('+0.0%')
+    expect(await beside('new')).toHaveTextContent('—')
+    expect(within(await beside('new')).getByText('—')).toHaveClass('text-muted-foreground')
+  })
+
+  it('is left out of the change of the total, which says how much it is without', async () => {
+    show(<PortfolioValueHeader />)
+    // 500 was 400, and 400 did not move; the other 300 of the 1,200 is not known.
+    expect(await screen.findByText('+12.5% ($100) 24h')).toBeInTheDocument()
+    expect(screen.getByText('without 25.0% of the total, whose change is not known')).toBeInTheDocument()
+  })
+
+  // The rest gained 50.8%, the whole 30.67%: the map beside it knows the former value
+  // of what fell to zero, the rows do not.
+  it.each([
+    ['rose', [{ id: 'up', assetId: 'up', price: 3.016, colorValue: 50.8 }]],
+    ['stood still', [COINS[1]]],
+    ['is not there', []],
+  ])('is a dash with a note when an asset fell to zero and the rest %s', async (_, rest) => {
+    const zero = { id: 'new', assetId: 'new', price: 0, colorValue: -100 }
+    answers.GetHeatmap = (b: { scopeId?: string }) =>
+      b.scopeId ? { nodes: b.scopeId === 'main' ? [...rest, zero] : [] }
+        : { nodes: COINS, breadth: { pricedCount: 2, weightedChangePct: 30.67 } }
+    show(<><BalanceHeatmap /><PortfolioValueHeader /></>)
+    expect(await screen.findByText('— 24h')).toHaveClass('text-muted-foreground')
+    expect(screen.getByText('without 1 asset whose price fell to zero')).toBeInTheDocument()
+    expect(screen.queryByText(/%.*24h/)).toBeNull()
+    expect(within(await screen.findByTestId('heatmap-breadth')).getByText('+30.7%')).toBeInTheDocument()
+  })
+
+  it.each([['desc', ['up', 'flat', 'new']], ['asc', ['flat', 'up', 'new']]] as const)('comes last when sorted by change, %s', async (direction, order) => {
+    const Order = () => <p data-testid="order">{useHoldings('change', direction).data?.map((h) => h.assetId).join(' ')}</p>
+    show(<Order />)
+    await waitFor(() => expect(screen.getByTestId('order')).toHaveTextContent(order.join(' ')))
+  })
+})
+
+describe('the sum behind the runway', () => {
+  it('is not called the total of portfolios when the two are marked apart', async () => {
+    own = [{ ...main, marks: { inTotal: true } }]
+    const values: Record<string, number> = { main: 10000, fund: 50000 }
+    answers.GetRunway = () => ({
+      valueDecimals: 2,
+      totalValue: String([...own, ...shared].filter((p) => p.marks?.inRunway).reduce((sum, p) => sum + values[p.id], 0)),
+    })
+    show(<><PortfolioValueHeader /><RunwayWidget title="Runway" instance={{ id: 'r', type: 'runway', params: {}, order: 0, size: 'm' }} /></>)
+    expect(await screen.findByText('$100')).toBeInTheDocument()
+    const footer = await screen.findByTestId('runway-footer')
+    expect(footer).toHaveTextContent('Not counted, of the $500.00 you keep in your runway:')
+    expect(footer).not.toHaveTextContent(/total/)
+  })
+})
+
+describe('the Prices page', () => {
+  const priceOf = async () => within((await screen.findByText('Demo coin')).closest('tr')!)
+
+  it('has the price of what lies in no portfolio', async () => {
+    held = { own: 20 }
+    answers.GetHeatmap = (b: { scopeId?: string }) => (b.scopeId ? { nodes: [] } : undefined)
+    show(<PricesView />)
+    await waitFor(async () => expect((await priceOf()).getByText('$5.0000')).toBeInTheDocument())
+  })
+
+  it('has the price of what lies in a portfolio kept out of the total, also with the map of the total failed', async () => {
+    held = { own: 20 }
+    answers.GetHeatmap = (b: { scopeId?: string }) => (b.scopeId === 'paper' ? undefined : b.scopeId ? { nodes: [] } : new Refusal(500, {}))
+    show(<PricesView />)
+    await waitFor(async () => expect((await priceOf()).getByText('$5.0000')).toBeInTheDocument())
   })
 })
 

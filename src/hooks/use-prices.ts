@@ -5,7 +5,7 @@ import { mockPrices } from '@/lib/mocks'
 import { listSharedPortfolios } from '@/lib/api/access-api'
 import { listPortfolios } from '@/lib/api/portfolio-api'
 import { inTotal } from '@/lib/portfolios/access'
-import { fetchPortfolioPriceMap, type PriceMapResult } from '@/lib/api/price-map'
+import { fetchMyPriceMap, fetchPortfolioPriceMap, OUTSIDE, type PriceMapResult } from '@/lib/api/price-map'
 import { USE_BACKEND } from '@/lib/config/data-source'
 
 /**
@@ -23,7 +23,20 @@ export function usePrices() {
       }
       // The same portfolios useInventory lists: a row there needs its price here.
       const [own, shared] = await Promise.all([listPortfolios(), listSharedPortfolios()])
-      return fetchPortfolioPriceMap([...own, ...shared.portfolios.filter(inTotal)].map((p) => p.id))
+      // They miss what lies in no portfolio, and the map of the total, which has it,
+      // misses the portfolios kept out of the total.
+      const [inPortfolios, mine] = await Promise.all([
+        fetchPortfolioPriceMap([...own, ...shared.portfolios.filter(inTotal)].map((p) => p.id)),
+        fetchMyPriceMap().catch((error) => {
+          console.warn('Prices: nothing for positions in no portfolio:', error)
+          return null
+        }),
+      ])
+      return {
+        ...inPortfolios,
+        prices: { ...mine?.[OUTSIDE], ...inPortfolios.prices },
+        isLive: inPortfolios.isLive || mine !== null,
+      }
     },
     // Matches the backend price refresh cadence (~15 min).
     staleTime: 5 * 60 * 1000,

@@ -18,7 +18,7 @@ const HOLDINGS: [symbol: string, name: string, price: number, change?: number][]
   ['BTC', 'Bitcoin', 49524, 5.6],
   ['ETH', 'Ethereum', 1572.37, -0.9],
   ['DEMOLONGTICKER', 'Demo Token With An Unusually Long Name', 0.87, -13.9],
-  ['DEMO', 'Demo International Holdings Corporation', 1234567.89, 111.9],
+  ['DEMO', 'Demo International Holdings Corporation', 1234567.89, 11111.9],
   ['USDX', 'Demo Dollar', 1, 0],
   ['NEWX', 'Demo Asset Without History', 60.59],
 ]
@@ -50,7 +50,7 @@ const heatmap: GetHeatmapResponse = {
     noHistoryCount: 1,
     staleCount: 1,
     weightedChangePct: 1.2,
-    best: { nodeId: 'DEMO', label: 'DEMO', changePct: 111.9 },
+    best: { nodeId: 'DEMO', label: 'DEMO', changePct: 11111.9 },
     worst: { nodeId: 'DEMOLONGTICKER', label: 'DEMOLONGTICKER', changePct: -13.9, stale: true },
   },
 }
@@ -116,6 +116,16 @@ function layoutFaults(page: Page) {
         }
       }
     })
+    // The words of a treemap tile stay inside the tile.
+    for (const tile of document.querySelectorAll('main svg g:has(> rect)')) {
+      const box = tile.querySelector('rect')!.getBoundingClientRect()
+      const texts = document.createTreeWalker(tile, NodeFilter.SHOW_TEXT)
+      for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+        const el = text.parentElement!
+        const drawn = el instanceof HTMLElement && getComputedStyle(el).overflowX !== 'visible' ? [el.getBoundingClientRect()] : inkOf(text)
+        if (drawn.some((r) => r.left < box.left || r.right > box.right)) faults.push(`"${text.textContent}" leaves its tile`)
+      }
+    }
     for (const row of document.querySelectorAll('main table tbody tr')) {
       const drawn = [...row.querySelectorAll('svg')].map((svg) => svg.getBoundingClientRect())
       const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)

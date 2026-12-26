@@ -89,6 +89,20 @@ describe('the bar', () => {
     expect(bar().queryByText(/Not all is known/)).toBeNull()
   })
 
+  it('shows zero and the warning when every account is read, and no zero when one is not', async () => {
+    const quiet = { valueDecimals: 2, value: '0', warnings: ['Demo on chain: some movements are not visible'] }
+    answers.GetSpendingReport = quiet
+    show(<BudgetBar portfolio={budgeted} />)
+    expect(await screen.findByText('$0.00 of $2,000.00 spent, $2,000.00 left')).toBeInTheDocument()
+    expect(bar().getByRole('meter')).toHaveAttribute('aria-valuenow', '0')
+    expect(bar().getByText('Not all is known: Demo on chain: some movements are not visible')).toBeInTheDocument()
+
+    answers.GetSpendingReport = { ...quiet, unread: [{ accountName: 'Demo wallet', reason: 'its transfer history has not been read' }] }
+    await act(() => client.refetchQueries({ queryKey: ['cashflow'] }))
+    expect(await screen.findByText('What is spent of $2,000.00 is not known')).toBeInTheDocument()
+    expect(bar().queryByRole('meter')).toBeNull()
+  })
+
   it('does not know in another currency what a token without a price is', async () => {
     answers.GetAsset = { id: 'usd-id', symbol: 'EUR' }
     answers.GetSpendingReport = { valueDecimals: 2, value: '0', unvalued: [{ symbol: 'COIN', events: 1 }] }

@@ -1007,6 +1007,10 @@ export interface GetSpendingReportResponse {
   parEvents?: number
   parValue?: string
   transfersToOthers?: TransfersToOthers
+  // Outflows of the period known to be in no value here; the undated among them may
+  // be of any period.
+  skippedMovements?: number
+  undatedSkippedMovements?: number
   // Whose spending the report does not see, and why some of the period may be
   // missing though its accounts are read. Absent from older backends.
   unread?: UnreadSpending[]

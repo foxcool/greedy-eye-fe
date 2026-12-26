@@ -136,6 +136,20 @@ export function AlertsPanel({
   )
 }
 
+/** What is shown from an earlier reading, and why. */
+export function StaleNotes({ notes }: { notes: string[] }) {
+  if (notes.length === 0) return null
+  return (
+    <ul aria-label="Not current" className="space-y-1">
+      {notes.map((n) => (
+        <li key={n} className="break-words text-xs text-ge-attention">
+          {n}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function SummaryLine({ data }: { data: GetYieldAlertsResponse }) {
   return <p className="text-xs text-muted-foreground">Pool events: {alertSummary(data)}</p>
 }

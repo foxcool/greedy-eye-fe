@@ -148,7 +148,7 @@ export const WIDGET_DEFINITIONS: Record<WidgetId, WidgetDefinition> = {
   yields: {
     type: 'yields',
     title: 'Yields',
-    description: 'What pools, bonds and overnight money pay now, by currency, with the premium over the risk-free rate.',
+    description: 'What the largest pools pay for the coins you hold, beside the risk-free rate, and open pool events.',
     defaultParams: {},
     defaultSize: 'm',
     fields: [],

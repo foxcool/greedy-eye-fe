@@ -60,6 +60,7 @@ function useDemoHeatmap(window: HeatmapWindow): HeatmapResult {
         size: h.value,
         colorValue: demoChange(h.symbol, window, h.change24h ?? 0),
         assetId: h.assetId,
+        byLiquidity: [{ liquidity: 'liquid', size: h.value }],
       })),
   }
   return { data, isLoading: summary.isLoading, error: summary.error }

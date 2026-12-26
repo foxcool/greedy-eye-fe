@@ -24,9 +24,9 @@ function pool(
   protocol: string,
   sizeUsd: string,
   [baseRate, rewardRate]: [string, string?],
-  rest: Partial<YieldRate> & { marks?: { mostlyRewards?: boolean; unusuallyHigh?: boolean } } = {}
+  rest: Partial<YieldRate> & { assetId?: string; marks?: { mostlyRewards?: boolean; unusuallyHigh?: boolean } } = {}
 ): YieldRate {
-  const { marks, ...fields } = rest
+  const { marks, assetId, ...fields } = rest
   const rate = (Number(baseRate) + Number(rewardRate ?? 0)).toFixed(2)
   return {
     id,
@@ -41,7 +41,7 @@ function pool(
       riskFreeRate: TREASURY_3M,
       points: (Number(rate) - Number(TREASURY_3M)).toFixed(2),
     },
-    pool: { chain, protocol, sizeUsd, baseRate, rewardRate, ...marks },
+    pool: { chain, protocol, sizeUsd, baseRate, rewardRate, assetId, ...marks },
     ...fields,
   }
 }
@@ -75,16 +75,17 @@ const overOfz = (riskFreeRate: string, points: string) =>
   ({ basis: 'RISK_FREE_BASIS_OFZ_SAME_TERM', riskFreeRate, points }) as const
 
 const rates: YieldRate[] = [
-  pool('demo-1', 'USDC', 'Ethereum', 'demo-lend', '1840000000', ['4.85']),
-  pool('demo-2', 'USDT', 'Ethereum', 'demo-lend', '960000000', ['5.3', '0.4']),
+  pool('demo-1', 'USDC', 'Ethereum', 'demo-lend', '1840000000', ['4.85'], { assetId: 'usd-coin' }),
+  pool('demo-2', 'USDT', 'Ethereum', 'demo-lend', '960000000', ['5.3', '0.4'], { assetId: 'tether' }),
   pool('demo-3', 'USDS', 'Base', 'sample-savings', '410000000', ['3.75']),
   pool('demo-4', 'USDC', 'Arbitrum', 'example-vaults', '120000000', ['3.1', '9.4'], {
+    assetId: 'usd-coin',
     marks: { mostlyRewards: true, unusuallyHigh: true },
   }),
   pool('demo-5', 'EURC', 'Base', 'demo-lend', '64000000', ['2.6'], { currency: 'EUR', premium: undefined }),
   pool('demo-6', 'USDC', 'Solana', 'sample-savings', '23000000', ['4.1', '0.9']),
-  pool('demo-7', 'dETH', 'Ethereum', 'demo-staking', '5200000000', ['2.9'], COIN),
-  pool('demo-8', 'dSOL', 'Solana', 'demo-staking', '780000000', ['6.2', '0.5'], COIN),
+  pool('demo-7', 'dETH', 'Ethereum', 'demo-staking', '5200000000', ['2.9'], { ...COIN, assetId: 'ethereum' }),
+  pool('demo-8', 'dSOL', 'Solana', 'demo-staking', '780000000', ['6.2', '0.5'], { ...COIN, assetId: 'solana' }),
   treasury('DGS3MO', 'US Treasury, 3 months', 91, TREASURY_3M),
   treasury('DGS2', 'US Treasury, 2 years', 730, '3.95'),
   treasury('DGS10', 'US Treasury, 10 years', 3652, '4.4'),
@@ -142,6 +143,14 @@ export async function demoYieldRates(kinds: YieldKind[], minSizeUsd: string): Pr
       ...(wants('YIELD_KIND_OFZ', 'YIELD_KIND_CORPORATE_BOND') ? [answered('tinvest'), answered('moex')] : []),
     ],
     minSizeUsd: min,
+    ...(wants('YIELD_KIND_STABLECOIN', 'YIELD_KIND_LIQUID_STAKING') && {
+      assetMatches: {
+        assets: ['usd-coin', 'tether', 'ethereum', 'solana'].map((assetId) => ({
+          assetId,
+          kind: 'YIELD_ASSET_KIND_PLAIN' as const,
+        })),
+      },
+    }),
   }
 }
 

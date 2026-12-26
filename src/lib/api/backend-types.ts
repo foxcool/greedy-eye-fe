@@ -509,6 +509,8 @@ export interface HeatmapNode {
   // The asset rows this leaf sums, the canonical one included when it is held.
   // On every leaf of the default map; empty with splitRows and on a group node.
   members?: HeatmapNodeMember[]
+  // The size by how soon it can be spent. Absent on a backend up to 0.39.0.
+  byLiquidity?: { liquidity?: string; size?: number }[]
 }
 
 export interface HeatmapNodeMember {
@@ -808,6 +810,21 @@ export interface DefiPool {
   mostlyRewards?: boolean
   // Far above the median of its kind: a sign of risk.
   unusuallyHigh?: boolean
+  // The asset the pool takes, matched by contract. Absent when none was found.
+  assetId?: string
+}
+
+export type YieldAssetKind =
+  // Of the row itself, not of the asset it is linked to. Not known is not "earns nothing".
+  | 'YIELD_ASSET_KIND_UNSPECIFIED'
+  | 'YIELD_ASSET_KIND_PLAIN'
+  | 'YIELD_ASSET_KIND_YIELD_BEARING'
+
+export interface YieldAsset {
+  assetId: string
+  kind?: YieldAssetKind
+  // Pools whose rate a holder already earns, largest first.
+  poolIds?: string[]
 }
 
 export interface YieldBond {
@@ -866,6 +883,8 @@ export interface GetYieldRatesResponse {
   groups?: YieldGroup[]
   sources?: YieldSource[]
   minSizeUsd?: string
+  // Present, if empty, from a backend that matches pools to assets (after 0.39.0).
+  assetMatches?: { assets?: YieldAsset[] }
 }
 
 export type YieldAlertKind =

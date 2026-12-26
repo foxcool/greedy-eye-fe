@@ -30,6 +30,10 @@ const nodes = HOLDINGS.map(([label, , price, colorValue], i) => ({
   size: 9000 - i * 1000,
   price,
   colorValue,
+  byLiquidity: [
+    { liquidity: 'liquid', size: 5000 - i * 1000 },
+    { liquidity: 'staked', size: 4000 },
+  ],
   members:
     label === 'ETH'
       ? [
@@ -83,7 +87,19 @@ function answer(backend: FakeBackend, size: string) {
       ],
     }),
     GetRunway: () => demoRunway,
-    GetYieldRates: (body: Record<string, unknown>) => demoYieldRates(body.kinds as YieldKind[], ''),
+    GetYieldRates: async (body: Record<string, unknown>) => {
+      const answer = await demoYieldRates(body.kinds as YieldKind[], '')
+      // The demo's coins under this map's ids, the longest names among them.
+      const ids: Record<string, string> = { tether: 'DEMOLONGTICKER', ethereum: 'ETH', 'usd-coin': 'DEMO' }
+      const ours = (id = '') => ids[id] ?? id
+      return {
+        ...answer,
+        rates: answer.rates?.map((r) => (r.pool ? { ...r, pool: { ...r.pool, assetId: ours(r.pool.assetId) } } : r)),
+        assetMatches: answer.assetMatches && {
+          assets: answer.assetMatches.assets?.map((a) => ({ ...a, assetId: ours(a.assetId) })),
+        },
+      }
+    },
     GetYieldAlerts: () => demoYieldAlerts,
   })
 }
@@ -161,3 +177,22 @@ for (const size of ['s', 'm', 'l']) {
     }
   })
 }
+
+test('the yields page fits its width, in both themes', async ({ page, backend }) => {
+  test.setTimeout(120_000)
+  answer(backend, 'm')
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    for (const width of [390, 820, 1440]) {
+      await page.setViewportSize({ width, height: 1000 })
+      await page.goto('yields')
+      await expect(page.getByText('DEMOLONGTICKER').first()).toBeVisible({ timeout: 60_000 })
+      for (const tab of ['For my assets', 'Market']) {
+        await page.getByRole('tab', { name: tab }).click()
+        await expect(page.getByRole('table').first()).toBeVisible()
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+        expect.soft(wide, `${tab} at ${width} px, ${colorScheme}`).toBeLessThanOrEqual(0)
+      }
+    }
+  }
+})

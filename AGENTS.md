@@ -42,7 +42,11 @@
 - Yields (`/yields`, widget `yields`): what DeFi pools, OFZ, corporate bonds, RUONIA
   and US Treasuries pay (GetYieldRates) and open pool events (GetYieldAlerts). An
   observation, not advice: never ordered by rate, one section per currency, and
-  what is not known is said in words. The rules live in `lib/yields/view.ts`
+  what is not known is said in words. The rules live in `lib/yields/view.ts`. Two tabs:
+  Market lists it all; For my assets (and the widget) lays the pools beside the coins of
+  the BALANCE heatmap, matched by the asset id the backend gives and never by ticker
+  (`lib/yields/mine.ts`). "Idle" is only money that is liquid in a coin known to pay
+  nothing; a backend up to 0.39.0 does not match, and the tab says so
 - Settings (`/settings`): psina PAT management (for MCP/external apps) + Accounts
   (Accounts moved here; `/accounts` redirects to `/settings`)
 - Live CoinGecko prices (60s polling) with mock fallback

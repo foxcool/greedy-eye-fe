@@ -8,7 +8,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useAssetsByIds } from '@/hooks/use-assets'
+import { useBalanceHeatmap } from '@/hooks/use-heatmap'
 import { useYieldAlerts, useYieldRates, type YieldAlertsResult } from '@/hooks/use-yields'
 import type { YieldKind, YieldRate } from '@/lib/api/backend-types'
 import { DEMO_MODE } from '@/lib/config/data-source'
@@ -22,21 +25,49 @@ import {
   poolCheckLines,
   sectionTitle,
   sections,
+  silentSource,
   sourceLabel,
   sourceProblem,
   usd,
   type YieldBlock,
   type YieldsData,
 } from '@/lib/yields/view'
+import { MyAssets } from './my-assets'
 import { AlertLine, AlertsPanel, BondDates, Marks, PremiumFigure, RateFigure, ValueDate } from './parts'
 
 const ANY = 'any'
 const SIZES = ['10000000', '100000000', '500000000', '1000000000']
 
+/** Two questions: what is paid for the coins I hold, and what is paid at all. */
 export function YieldsPage() {
   const [minSize, setMinSize] = useState('')
+  const alerts = useYieldAlerts()
+  // The size filter belongs to the market list; the same answer serves both until it is used.
+  const all = useYieldRates()
+  const market = useYieldRates(minSize)
+  const map = useBalanceHeatmap()
+  // The map does not say what is a coin and what a share or a currency.
+  const drawn = map.data?.nodes?.flatMap((n) => n.assetId ?? [])
+  const catalogue = useAssetsByIds(DEMO_MODE || !all.assetMatches ? undefined : drawn)
   return (
-    <YieldsView data={useYieldRates(minSize)} alerts={useYieldAlerts()} minSize={minSize} onMinSizeChange={setMinSize} />
+    <div className="space-y-6">
+      <div className="flex items-baseline justify-between">
+        <h1 className="text-2xl font-bold text-foreground">Yields</h1>
+        {DEMO_MODE && <span className="text-xs text-muted-foreground">Demo · invented data</span>}
+      </div>
+      <Tabs defaultValue="mine">
+        <TabsList>
+          <TabsTrigger value="mine">For my assets</TabsTrigger>
+          <TabsTrigger value="market">Market</TabsTrigger>
+        </TabsList>
+        <TabsContent value="mine" className="mt-4 space-y-4">
+          <MyAssets data={all} map={map} catalogue={catalogue} />
+        </TabsContent>
+        <TabsContent value="market" className="mt-4">
+          <YieldsView data={market} alerts={alerts} minSize={minSize} onMinSizeChange={setMinSize} />
+        </TabsContent>
+      </Tabs>
+    </div>
   )
 }
 
@@ -72,16 +103,10 @@ export function YieldsView({ data, alerts, minSize, onMinSizeChange }: YieldsVie
 
   return (
     <div className="space-y-6">
-      <div>
-        <div className="flex items-baseline justify-between">
-          <h1 className="text-2xl font-bold text-foreground">Yields</h1>
-          {DEMO_MODE && <span className="text-xs text-muted-foreground">Demo · invented data</span>}
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          What instruments pay per year now. An observation, not advice: a high rate is a sign of risk. Pools are listed
-          largest first, the rest by the day their yield runs to. Currencies are not compared with each other.
-        </p>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        What instruments pay per year now. An observation, not advice: a high rate is a sign of risk. Pools are listed
+        largest first, the rest by the day their yield runs to. Currencies are not compared with each other.
+      </p>
 
       <div className="flex flex-wrap gap-2">
         <Filter label="Kind" value={kind} onChange={setKind} any="Any kind"
@@ -152,9 +177,7 @@ function Filter({
 function SourceNotes({ data }: { data: YieldsData }) {
   const notes = data.sources.flatMap((s) => {
     if (!s.available) return [`Unavailable. ${sourceProblem(s)}`]
-    if (!s.refreshFailed) return []
-    const read = s.readAt ? `, read ${s.readAt.slice(0, 10)}` : ''
-    return [`${sourceLabel(s.source)} did not answer: its last known values are shown${read}, and some may be missing.`]
+    return s.refreshFailed ? [silentSource(s)] : []
   })
   if (notes.length === 0) return null
   return (

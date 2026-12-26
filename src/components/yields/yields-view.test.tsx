@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { GetYieldAlertsResponse, YieldRate } from '@/lib/api/backend-types'
 import type { YieldsData } from '@/lib/yields/view'
-import { YieldsCard } from '@/components/dashboard/widgets/yields-widget'
 import { YieldsPage, YieldsView } from './yields-view'
 
 // Said outright: the dev container's environment names a backend.
@@ -287,13 +286,6 @@ describe('pool events', () => {
     expect(screen.getByText(/^p: Rate jump since 2026-06-14/)).toBeInTheDocument()
   })
 
-  it('shows the open event in the widget', () => {
-    render(<YieldsCard title="Yields" data={data({ rates: [pool('p', '90000000', '9.1')] })} alerts={{ data: ALERTS }} rows={1} />)
-    expect(screen.getByText(/^p: Rate jump since 2026-06-14/)).toBeInTheDocument()
-    expect(screen.getByText(FIGURES)).toBeInTheDocument()
-    expect(screen.queryByText(/2026-05-01|^Ended/)).toBeNull()
-  })
-
   it('keeps the rates when the events cannot be read, and does not call it calm', () => {
     render(
       <YieldsView data={data({ rates: [pool('p', '90000000', '5')] })} alerts={{ error: 'HTTP 503' }} minSize="" onMinSizeChange={() => {}} />
@@ -304,22 +296,18 @@ describe('pool events', () => {
   })
 })
 
-describe('YieldsCard', () => {
-  it('takes the largest pool, not the highest rate', () => {
-    render(
-      <YieldsCard title="Yields" data={data({ rates: [pool('a-risky', '60000000', '40'), pool('z-large', '900000000', '3')] })} alerts={{}} rows={1} />
-    )
-    expect(screen.getByText('z-large')).toBeInTheDocument()
-    expect(screen.queryByText('a-risky')).toBeNull()
-  })
-})
-
 it('renders the page from demo data and refetches pools by size', async () => {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <YieldsPage />
     </QueryClientProvider>
   )
+  // The first tab answers for the reader's own coins; the market is one key away.
+  const mine = await screen.findByRole('table', { name: 'Yields for my assets' })
+  expect(within(mine).getByText('USDT')).toBeInTheDocument()
+  screen.getByRole('tab', { name: 'For my assets' }).focus()
+  await userEvent.keyboard('{ArrowRight}')
+  expect(screen.getByRole('tab', { name: 'Market' })).toHaveFocus()
   await screen.findByRole('table', { name: 'Russian corporate bonds' })
   for (const region of ['RUB', 'USD', 'EUR', 'Paid in the staked coin']) {
     expect(screen.getByRole('region', { name: region })).toBeInTheDocument()

@@ -74,6 +74,8 @@ export interface YieldsData {
   sources: YieldSource[]
   /** The size limit the backend applied to pools. */
   minSizeUsd?: string
+  /** Absent when the pools were not answered for, or by a backend that does not match them. */
+  assetMatches?: GetYieldRatesResponse['assetMatches']
   /** Kinds not answered for yet. */
   pending: YieldKind[]
   /** Kinds with no current answer, with the reason. They may still have earlier rates. */
@@ -105,6 +107,7 @@ export function mergeYields(parts: YieldsPart[]): YieldsData {
     groups: parts.flatMap((p) => (p.data?.groups ?? []).filter(asked(p))),
     sources: [...sources.values()],
     minSizeUsd: parts.find((p) => p.kinds.some(isPoolKind))?.data?.minSizeUsd,
+    assetMatches: parts.find((p) => p.kinds.some(isPoolKind))?.data?.assetMatches,
     pending: parts.flatMap((p) => (p.pending ? p.kinds : [])),
     failed: Object.fromEntries(
       parts.flatMap((p) =>
@@ -257,6 +260,12 @@ export function emptyKindReason(kind: YieldKind, data: YieldsData): string {
 
 export const sourceProblem = (s: YieldSource) =>
   `${sourceLabel(s.source)}: ${s.unavailableReason ?? 'no reason given'}`
+
+/** A source that did not answer the latest request, while its earlier answer is shown. */
+export const silentSource = (s: YieldSource) =>
+  `${sourceLabel(s.source)} did not answer: its last known values are shown${
+    s.readAt ? `, read ${s.readAt.slice(0, 10)}` : ''
+  }, and some may be missing.`
 
 // --- Premium ---
 

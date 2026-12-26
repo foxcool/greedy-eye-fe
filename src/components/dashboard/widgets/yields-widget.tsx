@@ -2,77 +2,45 @@
 
 import Link from 'next/link'
 import { WidgetCard } from '@/components/macro'
-import { AlertsPanel, BondDates, Marks, PremiumFigure, RateFigure, ValueDate } from '@/components/yields/parts'
+import { Badge } from '@/components/yields/badge'
+import { StaleNotes } from '@/components/yields/parts'
+import { useBalanceHeatmap, type HeatmapResult } from '@/hooks/use-heatmap'
 import { useYieldAlerts, useYieldRates, type YieldAlertsResult } from '@/hooks/use-yields'
-import type { YieldRate } from '@/lib/api/backend-types'
-import type { WidgetSize } from '@/lib/config/dashboard-widgets'
-import {
-  YIELD_KINDS,
-  emptyKindReason,
-  kindLabel,
-  openAlerts,
-  sectionTitle,
-  sections,
-  type YieldsData,
-} from '@/lib/yields/view'
+import { formatCurrency } from '@/lib/mocks/portfolio-utils'
+import { cannotMatch, myYields, nowText, rateSpread, riskFreeRate, staleNotes, touchedAssets } from '@/lib/yields/mine'
+import { openAlerts, percent, type YieldsData } from '@/lib/yields/view'
 import type { WidgetProps } from '../widget-registry'
 
-const ROWS_PER_KIND: Record<WidgetSize, number> = { s: 1, m: 1, l: 2 }
-const MAX_ALERTS = 3
+const ASSETS = 3
+const NAMED_ALERTS = 2
 
-export function YieldsWidget({ instance, title }: WidgetProps) {
-  return <YieldsCard title={title} data={useYieldRates()} alerts={useYieldAlerts()} rows={ROWS_PER_KIND[instance.size]} />
+export function YieldsWidget({ title }: WidgetProps) {
+  return <YieldsCard title={title} data={useYieldRates()} alerts={useYieldAlerts()} map={useBalanceHeatmap()} />
 }
 
-/** Open events, then the first rows of every kind in the page's own order: by size or by term, never by rate. */
+/** The risk-free rate, the largest own coins with the spread of their pools' rates, and the open events. */
 export function YieldsCard({
   title,
   data,
   alerts,
-  rows,
+  map,
 }: {
   title: string
   data: YieldsData
   alerts: YieldAlertsResult
-  rows: number
+  map: HeatmapResult
 }) {
-  const empty = YIELD_KINDS.filter((k) => !data.rates.some((r) => r.kind === k))
-  const open = openAlerts(alerts.data)
-
+  const riskFree = riskFreeRate(data)
+  // In one line: the page says why.
+  const stale = [...new Set(staleNotes(data, map).map((n) => n.what))]
   return (
-    <WidgetCard title={title} note="Observation, not advice">
-      <div className="space-y-4">
-        <AlertsPanel alerts={alerts} listed={open.slice(0, MAX_ALERTS)} />
-        {open.length > MAX_ALERTS && (
-          <p className="text-xs text-muted-foreground">{open.length - MAX_ALERTS} more on the yields page</p>
-        )}
-        {sections(data.rates, empty).map((s) => (
-          <section key={s.currency} aria-label={sectionTitle(s.currency)}>
-            <h3 className="border-b border-border pb-1 text-xs font-medium text-foreground">
-              {sectionTitle(s.currency)}
-            </h3>
-            <ul className="divide-y divide-border">
-              {s.blocks.map((b) => (
-                <li key={b.kind} className="py-2">
-                  <p className="text-xs text-muted-foreground">{kindLabel(b.kind)}</p>
-                  {b.rates.length === 0 && (
-                    <p className="text-xs text-muted-foreground">{emptyKindReason(b.kind, data)}</p>
-                  )}
-                  {b.rates.length > 0 && data.failed[b.kind] && (
-                    <p role="alert" className="text-xs text-destructive">
-                      Could not refresh: {data.failed[b.kind]}. These values were read earlier.
-                    </p>
-                  )}
-                  {b.rates.slice(0, rows).map((r) => (
-                    <Row key={`${r.source}:${r.id}`} rate={r} data={data} />
-                  ))}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+    <WidgetCard title={title} note={`risk-free ${riskFree === undefined ? 'not known' : percent(riskFree)}`}>
+      <div className="space-y-2 text-sm">
+        <Coins data={data} map={map} />
+        <Events data={data} alerts={alerts} map={map} />
+        <StaleNotes notes={stale.length > 0 ? [`Read earlier, could not be refreshed: ${stale.join(', ')}.`] : []} />
         <p className="text-xs text-muted-foreground">
-          Largest pool and nearest term of each kind.{' '}
+          Observation, not advice.{' '}
           <Link href="/yields" className="underline hover:text-foreground">
             All yields
           </Link>
@@ -82,25 +50,59 @@ export function YieldsCard({
   )
 }
 
-function Row({ rate, data }: { rate: YieldRate; data: YieldsData }) {
+function Coins({ data, map }: { data: YieldsData; map: HeatmapResult }) {
+  const problem = cannotMatch(data)
+  if (problem) return <p className="text-xs text-muted-foreground">{problem}</p>
+  if (!map.data) {
+    return map.error ? (
+      <p role="alert" className="text-xs text-destructive">Your assets are unavailable: {map.error.message}</p>
+    ) : (
+      <p className="text-xs text-muted-foreground">Loading your assets…</p>
+    )
+  }
+  const withPools = myYields(map.data, data).assets.filter((a) => a.pools.length > 0)
+  if (withPools.length === 0) {
+    return <p className="text-xs text-muted-foreground">No pool matched to your assets.</p>
+  }
   return (
-    <div className="flex items-start justify-between gap-3 py-1 text-sm">
-      <div className="min-w-0">
-        <p className="font-medium text-foreground">
-          {rate.name ?? rate.id} <Marks rate={rate} data={data} />
-        </p>
-        {rate.pool && (
-          <p className="text-xs text-muted-foreground">
-            {[rate.pool.protocol, rate.pool.chain].filter(Boolean).join(' · ')}
-          </p>
-        )}
-        <BondDates rate={rate} sources={data.sources} />
-        <ValueDate rate={rate} sources={data.sources} />
-      </div>
-      <div className="max-w-[55%] text-right">
-        <RateFigure rate={rate} />
-        <PremiumFigure rate={rate} data={data} />
-      </div>
-    </div>
+    <ul className="divide-y divide-border">
+      {withPools.slice(0, ASSETS).map((a) => (
+        <li key={a.assetId} className="flex items-baseline justify-between gap-3 py-1.5">
+          <span className="min-w-0 break-words text-foreground">
+            {a.label}{' '}
+            <span className="text-muted-foreground">
+              {a.now.length > 1 ? nowText(a.now) : `${formatCurrency(a.value)} ${nowText(a.now)}`}
+            </span>{' '}
+            {a.pools.some((r) => r.pool?.unusuallyHigh) && (
+              <Badge title="The rate of a pool here is far above its group: a sign of risk.">unusually high</Badge>
+            )}
+          </span>
+          <span className="shrink-0 tabular-nums text-foreground">{rateSpread(a.pools)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Events({ data, alerts, map }: { data: YieldsData; alerts: YieldAlertsResult; map: HeatmapResult }) {
+  if (alerts.error) return <p className="text-xs text-destructive">Pool events unavailable: {alerts.error}</p>
+  if (!alerts.data) return <p className="text-xs text-muted-foreground">Loading pool events…</p>
+  if (!alerts.data.checkedOn) return <p className="text-xs text-muted-foreground">Pool events: not checked yet</p>
+
+  const checked = alerts.data.stale ? `, last checked on ${alerts.data.checkedOn}` : ''
+  const open = openAlerts(alerts.data)
+  if (open.length === 0) return <p className="text-xs text-muted-foreground">No open pool events{checked}</p>
+
+  const names = [...new Set(open.map((a) => a.name ?? a.poolId ?? 'unnamed pool'))]
+  const more = names.length > NAMED_ALERTS ? ` and ${names.length - NAMED_ALERTS} more` : ''
+  const touched = map.data && data.assetMatches ? touchedAssets(open, map.data, data) : undefined
+  return (
+    <p className="text-xs text-muted-foreground">
+      <span className="font-medium text-ge-attention">
+        {open.length} open pool {open.length === 1 ? 'event' : 'events'}
+      </span>
+      {`: ${names.slice(0, NAMED_ALERTS).join(', ')}${more}${checked}. `}
+      {touched && (touched.length > 0 ? `About your ${touched.join(', ')}.` : 'None found to be about your coins.')}
+    </p>
   )
 }

@@ -19,6 +19,13 @@ const WINDOW_DAYS = 7
 const HEATMAP_WINDOW = 'HEATMAP_WINDOW_7D' satisfies HeatmapWindow
 const WINDOW_LABEL = `${WINDOW_DAYS}d`
 
+// Columns give way by the width of the card, not of the window: half a tablet
+// beside the menu is narrower than a phone. The sparkline goes first, then the
+// change moves under the price and the name under the symbol.
+const SPARKLINE_CELL = 'hidden pl-2 @sm:table-cell'
+const FIGURES = 'flex flex-col items-end @2xs:flex-row @2xs:justify-end'
+const CHANGE = '@2xs:min-w-16'
+
 const ROWS_BY_SIZE = { s: 5, m: 8, l: 12 } as const
 
 /** Largest positions first. Value and order come from the backend, so this cannot disagree with the heatmap. */
@@ -79,22 +86,27 @@ export function TopHoldingsCard({ title, useData, limit }: TopHoldingsCardProps)
       {noRows ? (
         <p className="text-sm text-muted-foreground">No priced holdings to rank</p>
       ) : (
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-xs text-muted-foreground">
-              <th className="w-6 text-left font-normal">#</th>
-              <th className="text-left font-normal">Asset</th>
-              <th className="font-normal">{WINDOW_LABEL}</th>
-              <th className="text-right font-normal">Price</th>
-              <th className="text-right font-normal">{WINDOW_LABEL} %</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((node, i) => (
-              <TopHoldingRow key={node.id} rank={i + 1} node={node} name={names.get(node.assetId)} />
-            ))}
-          </tbody>
-        </table>
+        <div className="@container">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-xs text-muted-foreground">
+                <th className="pr-2 text-left font-normal">#</th>
+                <th className="text-left font-normal">Asset</th>
+                <th className={`font-normal ${SPARKLINE_CELL}`}>{WINDOW_LABEL}</th>
+                <th className="pl-2 text-right font-normal">
+                  <div className={FIGURES}>
+                    <span>Price</span> <span className={CHANGE}>{WINDOW_LABEL} %</span>
+                  </div>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((node, i) => (
+                <TopHoldingRow key={node.id} rank={i + 1} node={node} name={names.get(node.assetId)} />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {pricesAsOf && (
         <p className="mt-2 text-xs text-muted-foreground">
@@ -114,22 +126,30 @@ function TopHoldingRow({ rank, node, name }: { rank: number; node: RankedNode; n
 
   return (
     <tr className="border-t border-border">
-      <td className="py-1 text-muted-foreground tabular-nums">{rank}</td>
-      <td className="py-1">
-        <HoldingLabel node={node} />
-        {name && <span className="ml-1 text-xs text-muted-foreground">{name}</span>}
+      <td className="py-1 pr-2 text-muted-foreground tabular-nums">{rank}</td>
+      {/* w-full with max-w-0: takes what the other columns leave, and cuts its text to it. */}
+      <td className="w-full max-w-0 py-1">
+        <div className="flex flex-col @2xs:flex-row @2xs:items-baseline @2xs:gap-1">
+          <HoldingLabel node={node} />
+          {name && (
+            // Beside the symbol it gets only what the symbol leaves.
+            <span className="min-w-0 truncate @2xs:flex-1 text-xs text-muted-foreground" title={name}>
+              {name}
+            </span>
+          )}
+        </div>
       </td>
-      <td className="py-1">
+      <td className={`py-1 ${SPARKLINE_CELL}`}>
         <Sparkline points={history.data ?? []} />
       </td>
-      <td className="py-1 text-right tabular-nums">
-        {node.price !== undefined ? formatCurrency(node.price, 2) : '—'}
+      <td className="whitespace-nowrap py-1 pl-2 text-right tabular-nums">
+        <div className={FIGURES}>
+          <span>{node.price !== undefined ? formatCurrency(node.price, 2) : '—'}</span>{' '}
+          <span className={`${CHANGE} ${change !== undefined ? changeColor(change) : 'text-muted-foreground'}`}>
+            {change !== undefined ? formatPercentage(change) : '—'}
+          </span>
+        </div>
       </td>
-      {change !== undefined ? (
-        <td className={`py-1 text-right tabular-nums ${changeColor(change)}`}>{formatPercentage(change)}</td>
-      ) : (
-        <td className="py-1 text-right tabular-nums text-muted-foreground">—</td>
-      )}
     </tr>
   )
 }
@@ -139,11 +159,11 @@ function HoldingLabel({ node }: { node: RankedNode }) {
   const tooltipId = useId()
   const members = groupedMembers(node)
   const label = node.label ?? node.assetId
-  if (members.length === 0) return <span className="font-medium">{label}</span>
+  if (members.length === 0) return <span className="min-w-0 truncate font-medium" title={label}>{label}</span>
 
   return (
-    <div className="group relative inline-block outline-none" tabIndex={0} aria-describedby={tooltipId}>
-      <span className="font-medium underline decoration-dotted underline-offset-4 group-focus-visible:ring-2 group-focus-visible:ring-ring">
+    <div className="group relative min-w-0 max-w-full self-start outline-none @2xs:self-auto" tabIndex={0} aria-describedby={tooltipId}>
+      <span className="block truncate font-medium underline decoration-dotted underline-offset-4 group-focus-visible:ring-2 group-focus-visible:ring-ring">
         {label}
       </span>
       <div

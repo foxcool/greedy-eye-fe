@@ -81,7 +81,7 @@ Checks run inside the dev container (its `node_modules`), not on the host:
 make lint             # ESLint
 make typecheck        # tsc --noEmit
 make test             # vitest: unit, component and route smoke tests
-make test-e2e         # Playwright UI smoke (e2e/) in demo mode, no backend;
+make test-e2e         # Playwright (e2e/): demo and backend mode, no backend runs;
                       # own image (Playwright's), RPCs faked in e2e/fixtures.ts
 make screenshots      # Landing-page screenshots from demo mode -> screenshots/
                       # (e2e/screenshots.spec.ts; not part of test-e2e)

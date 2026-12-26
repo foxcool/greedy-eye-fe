@@ -132,9 +132,10 @@ export function HeatmapCard({
   // loads and shift everything below it.
   return (
     <div className="rounded-lg border border-border bg-card p-6" aria-label={title}>
-      <div className="flex flex-col gap-4 mb-4 md:flex-row md:items-start md:justify-between">
+      {/* Wraps by its own width: the card may be half a tablet beside the menu. */}
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         {header ?? <h3 className="text-sm font-medium text-muted-foreground">{title}</h3>}
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-3">
           {showGroups && (
             <div className="flex items-center gap-1">
               <ToggleButton active={!groupBy} onClick={() => setGroupBy(undefined)}>

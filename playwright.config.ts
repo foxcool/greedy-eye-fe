@@ -5,6 +5,7 @@ import { defineConfig, devices } from '@playwright/test'
 // The mock user id short-circuits checkAuth; the RPCs that demo mode still
 // sends (portfolios, accounts) are answered in the browser by e2e/fixtures.ts.
 const PORT = 3000
+export const BACKEND_MODE_PORT = 3001
 
 const demoEnv = {
   NEXT_PUBLIC_USE_BACKEND: 'false',
@@ -45,28 +46,41 @@ export default defineConfig({
         }]
       : []),
   ],
-  webServer: {
-    // A production build, served the way build/Dockerfile serves it: next dev
-    // compiles each route on first hit, which makes the first test of every
-    // page slow and timing-dependent. Standalone output does not carry its
-    // static assets, hence the copies.
-    command: [
-      'npm run build',
-      'cp -r public .next/standalone/',
-      'cp -r .next/static .next/standalone/.next/',
-      'node .next/standalone/server.js',
-    ].join(' && '),
-    url: `http://localhost:${PORT}/app/login`,
-    env: {
-      ...demoEnv,
-      NEXT_TELEMETRY_DISABLED: '1',
-      PORT: String(PORT),
-      // server.js binds to $HOSTNAME, which Docker sets to the container id.
-      HOSTNAME: 'localhost',
+  webServer: [
+    {
+      // A production build, served the way build/Dockerfile serves it: next dev
+      // compiles each route on first hit, which makes the first test of every
+      // page slow and timing-dependent. Standalone output does not carry its
+      // static assets, hence the copies.
+      command: [
+        'npm run build',
+        'cp -r public .next/standalone/',
+        'cp -r .next/static .next/standalone/.next/',
+        'node .next/standalone/server.js',
+      ].join(' && '),
+      url: `http://localhost:${PORT}/app/login`,
+      env: {
+        ...demoEnv,
+        NEXT_TELEMETRY_DISABLED: '1',
+        PORT: String(PORT),
+        // server.js binds to $HOSTNAME, which Docker sets to the container id.
+        HOSTNAME: 'localhost',
+      },
+      timeout: 300_000,
+      // Never reuse: a server already on the port is likely a backend-mode dev
+      // server, and the specs would run against the wrong mode.
+      reuseExistingServer: false,
     },
-    timeout: 300_000,
-    // Never reuse: a server already on the port is likely a backend-mode dev
-    // server, and the specs would run against the wrong mode.
-    reuseExistingServer: false,
-  },
+    {
+      // Backend mode, for the widgets whose names, prices and history the demo
+      // does not have. Its RPCs are answered by the same fixtures. A dev server,
+      // because NEXT_PUBLIC_* would need a second production build; it keeps its
+      // output apart from the build's (.next/dev).
+      command: `npx next dev -p ${BACKEND_MODE_PORT}`,
+      url: `http://localhost:${BACKEND_MODE_PORT}/app/login`,
+      env: { ...demoEnv, NEXT_PUBLIC_USE_BACKEND: 'true', NEXT_TELEMETRY_DISABLED: '1' },
+      timeout: 300_000,
+      reuseExistingServer: false,
+    },
+  ],
 })

@@ -18,8 +18,11 @@ export class FakeBackend {
   accounts: Account[] = []
   // Bodies of the write RPCs, for asserting what the UI actually sent.
   calls: { method: string; body: Record<string, unknown> }[] = []
+  // What a spec wants an RPC to answer, by method; asked before the defaults.
+  answers: Record<string, (body: Record<string, unknown>) => unknown> = {}
 
   handle(method: string, body: Record<string, unknown>): { status: number; json: unknown } {
+    if (this.answers[method]) return ok(this.answers[method](body))
     switch (method) {
       case 'ListPortfolios':
         return ok({ portfolios: this.portfolios })
@@ -54,7 +57,7 @@ async function installFakeBackend(page: Page, backend: FakeBackend) {
     const method = new URL(route.request().url()).pathname.split('/').pop() ?? ''
     const body = (route.request().postDataJSON() ?? {}) as Record<string, unknown>
     const { status, json } = backend.handle(method, body)
-    await route.fulfill({ status, json })
+    await route.fulfill({ status, json: await json })
   })
 }
 

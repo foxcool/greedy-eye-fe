@@ -98,7 +98,8 @@ interface HoldingRowProps {
 
 function HoldingRow({ holding, isExpanded, onToggle, showSources }: HoldingRowProps) {
   const hasSources = showSources && holding.sources.length > 1
-  const changeColor = (holding.change24h || 0) >= 0 ? 'text-green-500' : 'text-red-500'
+  const change = holding.change24h
+  const changeColor = change === undefined ? 'text-muted-foreground' : change >= 0 ? 'text-green-500' : 'text-red-500'
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (hasSources && (e.key === 'Enter' || e.key === ' ')) {
@@ -172,8 +173,8 @@ function HoldingRow({ holding, isExpanded, onToggle, showSources }: HoldingRowPr
         <td className="px-4 py-3 text-right text-muted-foreground">
           {holding.unpriced ? '—' : `${holding.percentage.toFixed(1)}%`}
         </td>
-        <td className={`px-4 py-3 text-right font-mono ${holding.unpriced ? 'text-muted-foreground' : changeColor}`}>
-          {holding.unpriced ? '—' : formatPercentage(holding.change24h || 0)}
+        <td className={`px-4 py-3 text-right font-mono ${changeColor}`}>
+          {change === undefined ? '—' : formatPercentage(change)}
         </td>
       </tr>
       

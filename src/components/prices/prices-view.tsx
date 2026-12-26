@@ -25,7 +25,7 @@ import { PriceHistoryChart } from './price-history-chart'
  * hands one of them the other's quote.
  */
 function priceFor(
-  prices: Record<string, { price: number; change24h: number }> | undefined,
+  prices: Record<string, { price: number; change24h?: number }> | undefined,
   assetId?: string
 ) {
   if (!prices || !assetId) return undefined
@@ -109,6 +109,7 @@ export function PricesView() {
             <TableBody>
               {assets.map((asset) => {
                 const entry = priceFor(prices, asset.id)
+                const change = entry?.change24h
                 const isSelected = asset.id === selectedId
                 return (
                   <TableRow
@@ -127,8 +128,8 @@ export function PricesView() {
                           ? formatCurrency(entry.price, entry.price < 10 ? 4 : 2)
                           : '—'}
                     </TableCell>
-                    <TableCell className={`text-right tabular-nums ${entry ? changeColor(entry.change24h) : ''}`}>
-                      {entry ? formatPercentage(entry.change24h) : '—'}
+                    <TableCell className={`text-right tabular-nums ${change !== undefined ? changeColor(change) : 'text-muted-foreground'}`}>
+                      {change !== undefined ? formatPercentage(change) : '—'}
                     </TableCell>
                   </TableRow>
                 )

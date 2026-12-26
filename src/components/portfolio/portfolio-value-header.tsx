@@ -1,7 +1,7 @@
 'use client'
 
 import { usePortfolio } from '@/hooks/use-portfolio'
-import { formatCurrency, formatPercentage } from '@/lib/mocks'
+import { formatCurrency, formatPercentage, totalChange24h } from '@/lib/mocks'
 import { WifiOff } from 'lucide-react'
 import { ExcludedHoldingsLine, NotValuedLine } from './excluded-holdings-line'
 
@@ -27,13 +27,12 @@ export function PortfolioValueHeader({ showExcluded = true }: { showExcluded?: b
     return <p className="text-destructive">Failed to load portfolio</p>
   }
 
-  // 24h change weighted by each holding's share of the portfolio.
-  const weightedChange = portfolio.holdings.reduce((sum, h) => {
-    return sum + (h.change24h || 0) * (h.percentage / 100)
-  }, 0)
-
-  const changeValue = portfolio.totalValue * (weightedChange / 100)
-  const isPositive = weightedChange >= 0
+  const { change, leftOut, fellToZero } = totalChange24h(portfolio)
+  const without = [
+    // Below a tenth it is rounding, or prices renewed between two reads.
+    change && leftOut >= 0.1 && `${leftOut.toFixed(1)}% of the total, whose change is not known`,
+    fellToZero > 0 && `${fellToZero} ${fellToZero === 1 ? 'asset' : 'assets'} whose price fell to zero`,
+  ].filter((part) => typeof part === 'string')
 
   return (
     <div className="min-w-0">
@@ -42,9 +41,17 @@ export function PortfolioValueHeader({ showExcluded = true }: { showExcluded?: b
         <span className="text-3xl font-bold text-foreground tabular-nums">
           {formatCurrency(portfolio.totalValue)}
         </span>
-        <span className={`text-sm tabular-nums ${isPositive ? 'text-green-500' : 'text-red-500'}`}>
-          {formatPercentage(weightedChange)} ({formatCurrency(changeValue)}) 24h
-        </span>
+        {/* Without the loss of what fell to zero it could even have the wrong sign. */}
+        {change && fellToZero === 0 ? (
+          <span className={`text-sm tabular-nums ${change.percentage >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+            {formatPercentage(change.percentage)} ({formatCurrency(change.value)}) 24h
+          </span>
+        ) : (
+          <span className="text-sm text-muted-foreground">— 24h</span>
+        )}
+        {without.map((part) => (
+          <span key={part} className="text-xs text-muted-foreground tabular-nums">{`without ${part}`}</span>
+        ))}
       </div>
       {showExcluded && <ExcludedHoldingsLine excluded={portfolio.excluded} />}
       {showExcluded && <NotValuedLine names={portfolio.notValued} />}

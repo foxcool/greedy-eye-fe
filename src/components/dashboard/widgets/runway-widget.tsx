@@ -283,14 +283,14 @@ function Footer({ data }: { data: GetRunwayResponse }) {
     `Locked: ${money(data.lockedValue, valueDecimals)}, staked, unbonding, locked or vesting`,
     `Unflagged: ${money(data.unflaggedValue, valueDecimals)}, the source does not say how soon it can be spent`,
     excludedCount > 0 &&
-      `Excluded: ${count(excludedCount, 'holding')}, ${money(data.excludedValue, valueDecimals)}, also outside the total`,
+      `Excluded: ${count(excludedCount, 'holding')}, ${money(data.excludedValue, valueDecimals)}, also outside that sum`,
     unpricedLine(coverage),
     unvaluedIncomeEvents > 0 && `Income without a price: ${count(unvaluedIncomeEvents, 'event')}`,
   ].filter(isText)
 
   return (
     <div data-testid="runway-footer" className="space-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
-      <p>Not counted, of a portfolio total of {money(data.totalValue, valueDecimals)}:</p>
+      <p>Not counted, of the {money(data.totalValue, valueDecimals)} you keep in your runway:</p>
       <Lines items={lines} />
       <Lines items={[...dateLines(coverage), ...(data.notes ?? [])]} />
     </div>

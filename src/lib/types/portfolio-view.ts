@@ -11,7 +11,7 @@ export interface PortfolioHolding {
   price: number             // current price in USD
   value: number             // sum over the sources that have a price
   percentage: number        // % of total portfolio
-  change24h?: number        // 24h price change %
+  change24h?: number        // 24h price change %; absent when not known
   // True when no price was found for this asset. The row is shown as
   // present-but-unvalued rather than dropped or filled with someone else's
   // quote; see ValuationCoverage for why the backend left it out of the total.

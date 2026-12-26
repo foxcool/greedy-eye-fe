@@ -228,14 +228,14 @@ export function MineTab({ rows, isValuing }: { rows: HeldAsset[]; isValuing: boo
                     <TableCell
                       className={cn(
                         'text-right font-mono tabular-nums',
-                        !valued
+                        row.change24h === undefined
                           ? 'text-muted-foreground'
-                          : (row.change24h ?? 0) >= 0
+                          : row.change24h >= 0
                             ? 'text-[var(--ge-up)]'
                             : 'text-[var(--ge-down)]'
                       )}
                     >
-                      {valued ? formatPercentage(row.change24h ?? 0) : '—'}
+                      {row.change24h !== undefined ? formatPercentage(row.change24h) : '—'}
                     </TableCell>
                     <TableCell className="text-sm max-w-[18ch] truncate">
                       <Where row={row} />

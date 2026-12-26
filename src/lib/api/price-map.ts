@@ -7,7 +7,11 @@
 import { getBalanceHeatmap, getPortfolioHeatmap } from './analytics-api'
 import type { HeatmapNode } from './backend-types'
 
-export type PriceMap = Record<string, { price: number; change24h: number }>
+/**
+ * change24h is absent when the backend does not say it, which is not a zero: there
+ * is no price a day old. A backend up to 0.38.0 leaves an exact zero out as well.
+ */
+export type PriceMap = Record<string, { price: number; change24h?: number }>
 
 export interface PriceMapResult {
   /** One price per asset, whichever portfolio has it: for a list of assets, not of positions. */
@@ -77,6 +81,6 @@ export async function fetchMyPriceMap(): Promise<PriceMapResult['byPortfolio']> 
 function addPrices(byPortfolio: Record<string, PriceMap>, nodes: HeatmapNode[] = [], portfolioOf: (node: HeatmapNode) => string) {
   for (const node of nodes) {
     if (!node.assetId || node.price === undefined) continue
-    ;(byPortfolio[portfolioOf(node)] ??= {})[node.assetId] = { price: node.price, change24h: node.colorValue ?? 0 }
+    ;(byPortfolio[portfolioOf(node)] ??= {})[node.assetId] = { price: node.price, change24h: node.colorValue }
   }
 }

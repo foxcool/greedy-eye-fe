@@ -33,7 +33,7 @@ const CHART_COLORS = [
  */
 export function calculatePortfolio(
   holdings: RawHolding[] = rawHoldings,
-  priceOf: (assetId: string, portfolioId?: string) => { price: number; change24h: number } | undefined = (id) => mockPrices[id],
+  priceOf: (assetId: string, portfolioId?: string) => { price: number; change24h?: number } | undefined = (id) => mockPrices[id],
   targets = targetPercentages,
   /** What the shares are of, when that is known better than by adding up the rows. */
   total?: number,
@@ -62,7 +62,7 @@ export function calculatePortfolio(
         price: largest?.price ?? 0,
         value,
         percentage: 0, // will calculate after total
-        change24h: largest?.change24h ?? 0,
+        change24h: largest?.change24h,
         // An unpriced holding is present but unvalued — a different statement
         // from a position worth zero, and the reason a $0 row is not noise.
         unpriced: valued.length === 0,
@@ -109,6 +109,34 @@ export function calculatePortfolio(
     holdings: portfolioHoldings,
     allocations,
     lastUpdated: new Date(),
+  }
+}
+
+/**
+ * What the total gained over 24 hours, by the positions whose change is known: in
+ * money, and in percent of what those positions were worth a day ago. No change
+ * when there is none to go by; what is not in it is told beside it.
+ */
+export function totalChange24h({ holdings, totalValue }: Pick<PortfolioSummary, 'holdings' | 'totalValue'>) {
+  let now = 0
+  let before = 0
+  let fellToZero = 0
+  for (const { value, change24h } of holdings) {
+    if (change24h === undefined) continue
+    // At -100% nothing is left to tell the former value by.
+    if (change24h <= -100) {
+      fellToZero++
+      continue
+    }
+    now += value
+    before += value / (1 + change24h / 100)
+  }
+  return {
+    change: before > 0 ? { value: now - before, percentage: ((now - before) / before) * 100 } : undefined,
+    /** Percent of the total that is not in it. */
+    leftOut: totalValue > 0 ? Math.max(0, (1 - now / totalValue) * 100) : 0,
+    /** Assets not in it that are worth nothing now, so no part of the total tells of them. */
+    fellToZero,
   }
 }
 

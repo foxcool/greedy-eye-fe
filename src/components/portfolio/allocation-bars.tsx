@@ -169,11 +169,13 @@ function AllocationBar({
           <span className={`text-sm font-medium ${isOther ? 'text-muted-foreground' : 'text-foreground'}`}>
             <AssetLink assetId={assetId}>{symbol}</AssetLink>
           </span>
-          {change24h !== undefined && !isOther && (
+          {!isOther && (change24h === undefined ? (
+            <span className="text-xs text-muted-foreground">—</span>
+          ) : (
             <span className={`text-xs ${change24h >= 0 ? 'text-green-500' : 'text-red-500'}`}>
               {change24h >= 0 ? '+' : ''}{change24h.toFixed(1)}%
             </span>
-          )}
+          ))}
         </div>
         <div className="flex items-baseline gap-2">
           <span className="text-xs text-muted-foreground tabular-nums">

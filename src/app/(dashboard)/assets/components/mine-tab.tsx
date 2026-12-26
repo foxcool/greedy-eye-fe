@@ -64,7 +64,7 @@ function outReason(row: HeldAsset): string {
 }
 
 function StateTag({ row }: { row: HeldAsset }) {
-  if (row.state === 'counted' && !row.unpriced) return null
+  if (row.state === 'counted' && !row.unpriced && !row.partlyUnpriced) return null
   // Only by portfolio: nothing is wrong with the asset or the position.
   const byPortfolio = row.excludedPositions === 0
   const out = row.excludedPositions + row.outOfTotalsPositions
@@ -86,6 +86,12 @@ function StateTag({ row }: { row: HeldAsset }) {
             row.outOfTotalsPositions === 0
               ? `${row.excludedPositions} of ${row.positions} positions are excluded; the value covers the rest.`
               : `${out} of ${row.positions} positions are out of the total (${outReason(row)}); the value covers the rest.`,
+          ]
+        : row.partlyUnpriced
+        ? [
+            'partly unpriced',
+            'text-amber-600 dark:text-amber-400',
+            'Some of this amount has no price the backend was willing to use; the value covers the rest.',
           ]
         : [
             'unpriced',

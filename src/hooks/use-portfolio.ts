@@ -12,7 +12,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   calculatePortfolio,
   getAllocationChartData,
-  mockPrices,
 } from '@/lib/mocks'
 import type { PortfolioSummary, AllocationSlice, ValuationCoverage, ExcludedHoldings } from '@/lib/types/portfolio-view'
 import { listPortfolios, listHoldings, listAccounts, calculatePortfolioValue } from '@/lib/api/portfolio-api'
@@ -35,8 +34,8 @@ interface PortfolioQueryResult extends PortfolioSummary {
  * unpriced lists concatenate, and truncation is sticky — if any portfolio
  * truncated its list, the merged list is short too.
  */
-function mergeCoverage(values: (PortfolioValueResponse | null)[]): ValuationCoverage | undefined {
-  const reports = values.filter((v): v is PortfolioValueResponse => !!v?.coverage)
+function mergeCoverage(values: (PortfolioValueResponse | null)[], ids: string[], shared: Set<string>): ValuationCoverage | undefined {
+  const reports = values.flatMap((v, i) => (v?.coverage ? [{ ...v, sharedPortfolioId: shared.has(ids[i]) ? ids[i] : undefined }] : []))
   if (reports.length === 0) return undefined
 
   return reports.reduce<ValuationCoverage>((acc, v) => {
@@ -44,7 +43,7 @@ function mergeCoverage(values: (PortfolioValueResponse | null)[]): ValuationCove
     return {
       pricedCount: (acc.pricedCount ?? 0) + (c.pricedCount ?? 0),
       unpricedCount: (acc.unpricedCount ?? 0) + (c.unpricedCount ?? 0),
-      unpriced: [...(acc.unpriced ?? []), ...(c.unpriced ?? [])],
+      unpriced: [...(acc.unpriced ?? []), ...(c.unpriced ?? []).map((u) => ({ ...u, sharedPortfolioId: v.sharedPortfolioId }))],
       unpricedTruncated: acc.unpricedTruncated || (c.unpricedTruncated ?? false),
     }
   }, {})
@@ -81,7 +80,7 @@ export function usePortfolio() {
 
         if (portfolios.length === 0 && !portfolioId) {
           // No portfolios yet — return empty portfolio
-          return { ...calculatePortfolio([], {}), isLivePrices: false, dataSource: 'backend' as const }
+          return { ...calculatePortfolio([]), isLivePrices: false, dataSource: 'backend' as const }
         }
 
         // When scoped, value just the one portfolio — flagged or not, on its own
@@ -119,9 +118,17 @@ export function usePortfolio() {
         // asset UUID, matching holdings). Empty when unscoped or no rule set → no
         // allocations are produced and the target UI hides itself.
         const targets = readTargets(rules.find((r) => r.ruleType === TARGET_ALLOCATION_RULE_TYPE))
+        // A position is valued in its own portfolio only. One in no portfolio is the
+        // reader's, and the backend weighs it together with their other money.
+        const sharedIds = new Set(guestOf.map(p => p.id))
+        const ownIds = valuedIds.filter(id => !sharedIds.has(id))
+        const priceOf = (assetId: string, inPortfolio?: string) => {
+          const from = portfolioId ? [portfolioId] : inPortfolio ? [inPortfolio] : ownIds
+          return from.map(id => priceResult.byPortfolio[id]?.[assetId]).find(Boolean)
+        }
         // Rows carry a price only where the backend stored one; the rest are
         // marked unpriced and shown as present-but-unvalued.
-        const portfolio = calculatePortfolio(rawHoldings, priceResult.prices, targets)
+        const portfolio = calculatePortfolio(rawHoldings, priceOf, targets)
 
         // Sum backend-calculated portfolio values (uses stored prices, COALESCE for portfolio_id).
         const beTotal = beValues.reduce((sum, v) => {
@@ -142,7 +149,7 @@ export function usePortfolio() {
         return {
           ...portfolio,
           totalValue,
-          coverage: mergeCoverage(beValues),
+          coverage: mergeCoverage(beValues, valuedIds, sharedIds),
           excluded: mergeExcluded(beValues),
           // A valuation that failed adds nothing, so the total has to say so.
           notValued: valuedIds
@@ -155,7 +162,7 @@ export function usePortfolio() {
 
       // Demo mode: mock holdings + deterministic mock prices, no network.
       return {
-        ...calculatePortfolio(undefined, mockPrices),
+        ...calculatePortfolio(),
         isLivePrices: false,
         dataSource: 'mock' as const,
       }

@@ -5,9 +5,10 @@ import type {
   Holding,
   IdentityVerdict,
   Portfolio,
+  UnpricedHolding,
   ValuationCoverage,
 } from '@/lib/api/backend-types'
-import { inTotal } from '@/lib/portfolios/access'
+import { inTotal, isShared } from '@/lib/portfolios/access'
 import { QUARANTINE_VERDICTS } from './catalogue'
 
 /**
@@ -133,11 +134,16 @@ function parseReason(raw: string | undefined): UnpricedReason {
   }
 }
 
+/** The reports of several portfolios in one, each entry saying whose it is. */
+type MergedCoverage = Omit<ValuationCoverage, 'unpriced'> & {
+  unpriced?: (UnpricedHolding & { sharedPortfolioId?: string })[]
+}
+
 /**
  * Decide why `holding` is or is not in the total.
  *
- * `assetIsPriced` comes from the portfolio summary's own view of this asset —
- * it is a reliable POSITIVE signal because the heatmap's node list is not
+ * `isPriced` comes from the portfolio summary's own view of this position — it
+ * is a reliable POSITIVE signal because the heatmap's node list is not
  * capped, unlike the coverage disclosure list.
  *
  * `pricing` is what rescues the capped case: the coverage list stops at 50 while
@@ -146,15 +152,15 @@ function parseReason(raw: string | undefined): UnpricedReason {
  * without it the honest thing left to say is that the reason was not disclosed.
  *
  * `portfolio` is the holding's own portfolio (see holdingPortfolio). Both
- * `coverage` and `assetIsPriced` come from the cross-portfolio summary, which
+ * `coverage` and `isPriced` come from the cross-portfolio summary, which
  * never looks inside a portfolio kept out of the reader's total — so for a position
  * in one they describe OTHER positions of the asset, or nothing at all.
  */
 export function holdingStatus(
   holding: Holding,
   asset: Asset | undefined,
-  coverage: ValuationCoverage | undefined,
-  assetIsPriced: boolean,
+  coverage: MergedCoverage | undefined,
+  isPriced: boolean,
   pricing: PricingLookup = { state: 'pending' },
   portfolio?: Portfolio
 ): ValuationStatus {
@@ -183,19 +189,19 @@ export function holdingStatus(
     }
   }
 
-  // Exact position first, then any position in the same asset. The fallback is
-  // sound because an unpriced reason is a fact about the ASSET's quote, not
-  // about the position: the backend derives it from `unitPrice(assetID,
-  // quoteAssetID)`, whose signature has no holding in it. Two unexcluded
-  // holdings of one asset therefore cannot carry different reasons — and
-  // exclusion is already decided above, before this runs.
+  // Exact position first, then, unless this one has a price, another position in
+  // the same asset. That one must be the same owner's: a market is weighed against
+  // all its owner has, so it can be too thin for one person and not for another.
+  // The reader's own share their answer, those in no portfolio among them; of a
+  // portfolio of somebody else only its own entries speak.
   //
   // Without the fallback the capped list splits them: on prod the HDX page
   // showed one position as THIN_MARKET and its twin, outside the sample of 50,
   // as "which of the two is not recorded". Same asset, same quote, two answers.
+  const sharedId = portfolio && isShared(portfolio) ? portfolio.id : undefined
   const entry =
     coverage?.unpriced?.find((u) => u.holdingId === holding.id) ??
-    coverage?.unpriced?.find((u) => u.assetId === holding.assetId)
+    (isPriced ? undefined : coverage?.unpriced?.find((u) => u.assetId === holding.assetId && u.sharedPortfolioId === sharedId))
   if (entry) {
     return {
       kind: 'unpriced',
@@ -208,7 +214,7 @@ export function holdingStatus(
     }
   }
 
-  if (assetIsPriced) return { kind: 'counted' }
+  if (isPriced) return { kind: 'counted' }
 
   // The disclosure list is capped. On a synced wallet the uncapped set runs to
   // triple digits, so "not in the sample" is the common case, not an edge — and
@@ -218,7 +224,7 @@ export function holdingStatus(
     switch (pricing.state) {
       case 'known':
         // Reached only when NO position in this asset made the disclosure list
-        // — the asset-level fallback above already covers the case where one
+        // — the fallback above already covers the case where one
         // did. All that is left here is the pricing record, which says whether
         // a price was ever stored but not why the valuation refused it. A
         // contested ticker is checked first: it is never asked, so its record

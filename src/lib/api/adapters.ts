@@ -38,6 +38,8 @@ export function buildRawHoldings(
       return {
         name: account?.name ?? h.accountId,
         amount: holdingToDecimal(h.amount, h.decimals),
+        holdingId: h.id,
+        portfolioId: h.portfolioId || account?.portfolioId,
       }
     })
 

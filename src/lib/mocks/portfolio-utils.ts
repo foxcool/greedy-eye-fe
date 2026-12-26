@@ -33,7 +33,7 @@ const CHART_COLORS = [
  */
 export function calculatePortfolio(
   holdings: RawHolding[] = rawHoldings,
-  prices = mockPrices,
+  priceOf: (assetId: string, portfolioId?: string) => { price: number; change24h: number } | undefined = (id) => mockPrices[id],
   targets = targetPercentages,
 ): PortfolioSummary {
   // Step 1: Calculate holdings with values
@@ -44,21 +44,28 @@ export function calculatePortfolio(
       // and the honest answer to that is "unknown", not another asset's price:
       // the symbol fallback that used to sit here put $1.89M of impostor USDT
       // on the dashboard at Tether's quote (2026-08-02).
-      const priceData = prices[holding.assetId]
-      const value = quantity * (priceData?.price ?? 0)
+      const valued = holding.sources.flatMap((s) => {
+        const quote = priceOf(holding.assetId, s.portfolioId)
+        return quote ? [{ ...s, ...quote, value: s.amount * quote.price }] : []
+      })
+      const value = valued.reduce((sum, s) => sum + s.value, 0)
+      // One asset has one price, but each portfolio is read by a request of its own.
+      const largest = valued.reduce<(typeof valued)[number] | undefined>((a, b) => (a && a.value >= b.value ? a : b), undefined)
 
       return {
         assetId: holding.assetId,
         symbol: holding.symbol,
         name: holding.name,
         quantity,
-        price: priceData?.price ?? 0,
+        price: largest?.price ?? 0,
         value,
         percentage: 0, // will calculate after total
-        change24h: priceData?.change24h ?? 0,
+        change24h: largest?.change24h ?? 0,
         // An unpriced holding is present but unvalued — a different statement
         // from a position worth zero, and the reason a $0 row is not noise.
-        unpriced: priceData === undefined,
+        unpriced: valued.length === 0,
+        partlyUnpriced: valued.length > 0 && holding.sources.some((s) => s.amount !== 0 && !priceOf(holding.assetId, s.portfolioId)),
+        pricedIds: valued.flatMap((s) => s.holdingId ?? []),
         sources: holding.sources.filter(s => s.amount > 0), // exclude zero balances
       }
     })

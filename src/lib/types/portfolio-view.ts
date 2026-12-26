@@ -9,13 +9,18 @@ export interface PortfolioHolding {
   name: string              // full name (e.g., "Bitcoin")
   quantity: number          // total amount across all sources
   price: number             // current price in USD
-  value: number             // quantity × price
+  value: number             // sum over the sources that have a price
   percentage: number        // % of total portfolio
   change24h?: number        // 24h price change %
   // True when no price was found for this asset. The row is shown as
   // present-but-unvalued rather than dropped or filled with someone else's
   // quote; see ValuationCoverage for why the backend left it out of the total.
   unpriced?: boolean
+  // Some of the quantity has a price and some does not, so value covers less than
+  // quantity: the backend refuses an asset in one portfolio and not in another.
+  partlyUnpriced?: boolean
+  // Backend ids of the positions that have a price.
+  pricedIds?: string[]
   sources: HoldingSource[]  // breakdown by account
 }
 
@@ -25,6 +30,9 @@ export interface PortfolioHolding {
 export interface HoldingSource {
   name: string              // account name, e.g. "eth main", "binance"
   amount: number
+  // The position behind it and the portfolio it is in; absent in demo mode.
+  holdingId?: string
+  portfolioId?: string
 }
 
 export interface TargetAllocation {
@@ -52,6 +60,8 @@ export interface UnpricedHolding {
   assetId?: string
   symbol?: string
   reason?: string
+  // The portfolio of somebody else it is in; absent on the reader's own.
+  sharedPortfolioId?: string
 }
 
 // Holdings the backend valued but kept out of the total (quarantined or

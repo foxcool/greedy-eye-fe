@@ -147,6 +147,14 @@ function HoldingRow({ holding, isExpanded, onToggle, showSources }: HoldingRowPr
                 unpriced
               </span>
             )}
+            {holding.partlyUnpriced && (
+              <span
+                className="px-1.5 py-0.5 rounded text-[10px] uppercase font-medium bg-amber-500/20 text-amber-600 dark:text-amber-400"
+                title="Some of this quantity has no price the backend was willing to use. The value is without it."
+              >
+                partly unpriced
+              </span>
+            )}
           </div>
         </td>
         <td className="px-4 py-3 text-right text-secondary-foreground font-mono">

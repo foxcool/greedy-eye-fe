@@ -208,6 +208,111 @@ describe('the total', () => {
   })
 })
 
+// The same coin in the reader's portfolio, in somebody else's that counts in the
+// total, and in an account of the reader's in no portfolio. The backend prices it for
+// one owner and finds the market too thin for the other. Invented figures.
+describe('a coin priced for one owner and not for the other', () => {
+  const position = (id: string, assetId: string, amount: number, portfolioId?: string) => ({
+    id, assetId, amount: String(amount), decimals: 0, accountId: `acc-${portfolioId ?? 'own'}`, portfolioId,
+  })
+  const COIN = { id: 'coin', assetId: 'coin', label: 'COIN', size: 1, price: 1, colorValue: 10 }
+  const BASE = { id: 'base', assetId: 'base', label: 'BASE', size: 1, price: 1, colorValue: 0 }
+  const row = async (name: string) => within((await screen.findByText(name)).closest('tr')!)
+
+  function world({ pricedIn, positions }: { pricedIn: 'main' | 'fund'; positions: ReturnType<typeof position>[] }) {
+    shared = [{ ...fund, marks: { inTotal: true } }]
+    answers.ListAssets = { assets: [{ id: 'coin', symbol: 'COIN', name: 'Demo coin' }, { id: 'base', symbol: 'BASE', name: 'Demo base' }] }
+    answers.ListHoldings = (b: { portfolioId?: string; assetId?: string; inMyTotal?: boolean }) => ({
+      holdings: positions.filter((p) =>
+        (b.portfolioId ? p.portfolioId === b.portfolioId : b.inMyTotal || p.portfolioId !== 'fund') && (!b.assetId || p.assetId === b.assetId)
+      // The reader's name no portfolio themselves: their account does.
+      ).map((p) => ({ ...p, portfolioId: p.portfolioId === 'main' ? undefined : p.portfolioId })),
+    })
+    const wallet = { type: 'ACCOUNT_TYPE_WALLET' }
+    answers.ListAccounts = (b: { portfolioId?: string }) => ({
+      accounts: b.portfolioId
+        ? [{ ...wallet, id: 'acc-fund', name: 'Their wallet' }]
+        : [{ ...wallet, id: 'acc-main', name: 'My wallet', portfolioId: 'main' }, { ...wallet, id: 'acc-own', name: 'Loose wallet' }],
+    })
+    answers.GetHeatmap = (b: { scopeId: string }) => ({ nodes: b.scopeId === pricedIn ? [COIN, BASE] : [], quoteAssetId: 'usd' })
+    answers.CalculatePortfolioValue = (b: { portfolioId: string }) => {
+      const at = positions.filter((p) => p.portfolioId === b.portfolioId)
+      return b.portfolioId === pricedIn
+        ? { totalValueAmount: String(at.reduce((n, p) => n + Number(p.amount), 0)), decimals: 0, coverage: { pricedCount: at.length } }
+        : {
+            totalValueAmount: '0', decimals: 0,
+            coverage: {
+              unpricedCount: at.length,
+              unpriced: at.map((p) => ({ holdingId: p.id, assetId: p.assetId, reason: 'UNPRICED_REASON_THIN_MARKET' })),
+            },
+          }
+    }
+  }
+  const partnerThin = () =>
+    world({
+      pricedIn: 'main',
+      positions: [position('mine', 'coin', 1000, 'main'), position('base', 'base', 3000, 'main'), position('theirs', 'coin', 900_000, 'fund')],
+    })
+  const section = () => show(<HoldingsSection asset={{ id: 'coin', symbol: 'COIN', name: 'Demo coin' } as Asset} />)
+
+  it('values the row, its share and the change by the part that has a price', async () => {
+    partnerThin()
+    show(<><AssetsView /><PortfolioValueHeader /></>)
+    await waitFor(async () => expect((await row('Demo coin')).getByText('$1,000')).toBeInTheDocument())
+    const coin = await row('Demo coin')
+    expect(coin.getByText('25.0%')).toBeInTheDocument()
+    expect(coin.getByText('partly unpriced')).toBeInTheDocument()
+    expect((await row('Demo base')).getByText('75.0%')).toBeInTheDocument()
+    // A quarter of the money moved by 10%.
+    expect(screen.getByText('+2.5% ($100) 24h')).toBeInTheDocument()
+  })
+
+  it('names each position by its own answer', async () => {
+    partnerThin()
+    section()
+    await waitFor(async () => expect((await row('My wallet')).getByText('In total')).toBeInTheDocument())
+    expect((await row('Their wallet (Ann Demo)')).getByText('Not valued')).toBeInTheDocument()
+  })
+
+  it('does not call theirs counted when the capped list leaves it out', async () => {
+    partnerThin()
+    const given = answers.CalculatePortfolioValue as (b: { portfolioId: string }) => object
+    answers.CalculatePortfolioValue = (b: { portfolioId: string }) =>
+      b.portfolioId === 'fund' ? { totalValueAmount: '0', decimals: 0, coverage: { unpricedCount: 60, unpricedTruncated: true } } : given(b)
+    section()
+    await waitFor(async () => expect((await row('My wallet')).getByText('In total')).toBeInTheDocument())
+    expect((await row('Their wallet (Ann Demo)')).getByText('Not valued')).toBeInTheDocument()
+  })
+
+  it('does not give the reader\'s position the reason of theirs', async () => {
+    partnerThin()
+    const given = answers.CalculatePortfolioValue as (b: { portfolioId: string }) => object
+    answers.GetHeatmap = { nodes: [], quoteAssetId: 'usd' }
+    answers.CalculatePortfolioValue = (b: { portfolioId: string }) =>
+      b.portfolioId === 'main' ? { totalValueAmount: '0', decimals: 0, coverage: { unpricedCount: 60, unpricedTruncated: true } } : given(b)
+    section()
+    expect(await screen.findByText(/too thin to sell this position/)).toBeInTheDocument()
+    expect(await screen.findByText(/no price source has ever been asked/)).toBeInTheDocument()
+  })
+
+  it('does not price the reader\'s position by somebody else\'s portfolio either', async () => {
+    world({ pricedIn: 'fund', positions: [position('mine', 'coin', 900_000, 'main'), position('theirs', 'coin', 1000, 'fund')] })
+    show(<AssetsView />)
+    await waitFor(async () => expect((await row('Demo coin')).getByText('$1,000')).toBeInTheDocument())
+  })
+
+  it('prices a position in no portfolio by the reader\'s own, and never by somebody else\'s', async () => {
+    const positions = [position('loose', 'coin', 500), position('mine', 'coin', 1000, 'main'), position('theirs', 'coin', 900_000, 'fund')]
+    world({ pricedIn: 'main', positions })
+    show(<AssetsView />)
+    await waitFor(async () => expect((await row('Demo coin')).getByText('$1,500')).toBeInTheDocument())
+    cleanup()
+    world({ pricedIn: 'fund', positions })
+    show(<AssetsView />)
+    await waitFor(async () => expect((await row('Demo coin')).getByText('$900,000')).toBeInTheDocument())
+  })
+})
+
 describe('the owner\'s settings', () => {
   const section = async () => within(await screen.findByRole('region', { name: 'People with access' }))
   beforeEach(() => {

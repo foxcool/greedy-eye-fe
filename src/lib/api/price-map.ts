@@ -9,13 +9,19 @@ import { getPortfolioHeatmap } from './analytics-api'
 export type PriceMap = Record<string, { price: number; change24h: number }>
 
 export interface PriceMapResult {
+  /** One price per asset, whichever portfolio has it: for a list of assets, not of positions. */
   prices: PriceMap
+  /**
+   * By portfolio id, for valuing positions. The backend may price an asset in one
+   * portfolio and refuse to in another: it weighs a market against all its owner has.
+   */
+  byPortfolio: Record<string, PriceMap>
   /** True when at least one portfolio heatmap loaded successfully. */
   isLive: boolean
 }
 
 /**
- * Build a price map for the given portfolios, keyed by asset id — the backend
+ * Build price maps for the given portfolios, keyed by asset id — the backend
  * UUID in backend mode, the CoinGecko slug in demo mode. Per-portfolio failures
  * degrade to a partial map instead of throwing.
  *
@@ -41,13 +47,15 @@ export async function fetchPortfolioPriceMap(portfolioIds: string[]): Promise<Pr
     )
   )
 
-  const prices: PriceMap = {}
-  for (const heatmap of heatmaps) {
+  const byPortfolio: Record<string, PriceMap> = {}
+  heatmaps.forEach((heatmap, i) => {
+    const prices: PriceMap = (byPortfolio[portfolioIds[i]] = {})
     for (const node of heatmap?.nodes ?? []) {
       if (!node.assetId || node.price === undefined) continue
       prices[node.assetId] = { price: node.price, change24h: node.colorValue ?? 0 }
     }
-  }
+  })
+  const prices: PriceMap = Object.assign({}, ...Object.values(byPortfolio))
 
-  return { prices, isLive: heatmaps.some((h) => h !== null) }
+  return { prices, byPortfolio, isLive: heatmaps.some((h) => h !== null) }
 }

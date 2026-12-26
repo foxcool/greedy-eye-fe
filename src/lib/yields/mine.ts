@@ -78,7 +78,7 @@ export function myYields(map: GetHeatmapResponse, data: YieldsData): MyYields {
   const without: MyYields['without'] = []
 
   const leaves = (map.nodes ?? [])
-    .filter((n): n is HeatmapNode & { assetId: string } => Boolean(n.assetId) && (n.size ?? 0) > 0)
+    .filter((n): n is HeatmapNode & { assetId: string } => Boolean(n.assetId) && isHeld(n))
     .sort((a, b) => (b.size ?? 0) - (a.size ?? 0))
   for (const leaf of leaves) {
     const label = leaf.label ?? leaf.assetId
@@ -102,8 +102,11 @@ export function myYields(map: GetHeatmapResponse, data: YieldsData): MyYields {
 
 const isBearing = (a?: YieldAsset) => a?.kind === 'YIELD_ASSET_KIND_YIELD_BEARING'
 
+// A position that was closed stays on the map as a zero, and says nothing about the rest.
+const isHeld = ({ size }: { size?: number }) => (size ?? 0) > 0
+
 const rowsOf = (leaf: HeatmapNode & { assetId: string }) =>
-  leaf.members?.length ? leaf.members : [{ assetId: leaf.assetId, size: leaf.size }]
+  leaf.members?.length ? leaf.members.filter(isHeld) : [{ assetId: leaf.assetId, size: leaf.size }]
 
 const NOT_KNOWN = 'not known'
 
@@ -136,7 +139,7 @@ function nowOf(leaf: HeatmapNode & { assetId: string }, matches: Map<string, Yie
   }
 
   // The states are of the whole asset, so they describe a row only when they agree.
-  const states = leaf.byLiquidity ?? []
+  const states = (leaf.byLiquidity ?? []).filter(isHeld)
   if (states.length > 0 && states.every((s) => s.liquidity === 'liquid')) {
     for (const row of others) add(isPlain(row) ? 'idle' : NOT_KNOWN, row.size)
   } else if (earning.length > 0 || states.length === 0) {
@@ -179,7 +182,7 @@ export function touchedAssets(alerts: YieldAlert[], map: GetHeatmapResponse, dat
     const given = (data.assetMatches?.assets ?? []).filter((a) => a.poolIds?.includes(alert.poolId ?? ''))
     const ids = new Set([taken, ...given.map((a) => a.assetId)])
     return (map.nodes ?? [])
-      .filter((n) => ids.has(n.assetId) || n.members?.some((m) => ids.has(m.assetId)))
+      .filter((n) => isHeld(n) && (ids.has(n.assetId) || n.members?.some((m) => isHeld(m) && ids.has(m.assetId))))
       .map((n) => n.label ?? n.id)
   })
   return [...new Set(touched)]

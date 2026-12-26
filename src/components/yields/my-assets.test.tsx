@@ -149,6 +149,42 @@ describe('MyAssets', () => {
   })
 })
 
+describe('a closed position', () => {
+  const eth = pool('lido', 'eth', 900, '2.3')
+  const known = [plain('eth'), bearing('steth', 'lido')]
+
+  it('does not hide that the rest is idle', () => {
+    const d = data([eth], known)
+    // The zeros the server sends: a state without money, a row without money.
+    const map = mapOf(leaf('eth', 3000, {
+      members: [{ assetId: 'eth', size: 2000 }, { assetId: 'steth', size: 1000 }, { assetId: 'old', size: 0 }],
+      byLiquidity: [{ liquidity: 'liquid', size: 3000 }, { liquidity: 'staked' }],
+    }))
+    render(<MyAssets data={d} map={map} />)
+    expect(now()).toEqual(['$2,000 idle$1,000 earns 2.30%'])
+  })
+
+  it('does not make the coin one that earns', () => {
+    render(<MyAssets data={data([eth], known)} map={mapOf(leaf('eth', 2000, {
+      members: [{ assetId: 'eth', size: 2000 }, { assetId: 'steth' }],
+    }))} />)
+    expect(now()).toEqual(['idle'])
+  })
+
+  it.each([
+    ['the coin', mapOf(leaf('eth', 0), leaf('dai', 5)), false],
+    ['a row of it', mapOf(leaf('eth', 5, { members: [{ assetId: 'other', size: 5 }, { assetId: 'steth' }] })), false],
+    ['neither', mapOf(leaf('eth', 5)), true],
+  ])('is not what a pool event is about: %s', (_, map, named) => {
+    // An event of a pool of another coin whose token was held.
+    const d = data([pool('lido', named ? 'eth' : 'elsewhere', 900, '2.3'), pool('own', 'eth', 900, '2')], known)
+    const gone = data([eth], known)
+    const alerts = { data: { checkedOn: '2026-06-17', alerts: [{ id: '1', poolId: 'lido', name: 'STETH' }] } }
+    render(<YieldsCard title="Yields" data={map.data.nodes![0].size === 0 ? gone : d} alerts={alerts} map={map} />)
+    expect(screen.queryByText(/About your ETH/) !== null).toBe(named)
+  })
+})
+
 describe('what was read earlier', () => {
   const map = { ...mapOf(leaf('usdt', 300)), error: new Error('HTTP 503') }
   const old = data([pool('p', 'usdt', 900, '4')], [plain('usdt')], {

@@ -428,6 +428,9 @@ export interface PortfolioValueResponse {
   // dropped on the floor here, which is how the dashboard came to invent its
   // own numbers for these rows.
   coverage?: ValuationCoverage
+  // Of the reader's total only: the portfolios it is over. Their positions in no
+  // portfolio are in it besides.
+  portfolios?: { id: string; name?: string }[]
 }
 
 export interface ValuationCoverage {
@@ -455,6 +458,9 @@ export interface UnpricedHolding {
   // Since when the sources have been asked without answering. Set only with
   // NEVER_PRICED, where it turns "no price" into "no price for eleven days".
   askedSince?: string
+  // The portfolio the position is in; absent for one in none, on a heatmap and
+  // from a backend up to 0.38.
+  portfolioId?: string
 }
 
 // What asking this asset's price sources has produced. Its caller is a

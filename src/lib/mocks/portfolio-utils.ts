@@ -35,6 +35,8 @@ export function calculatePortfolio(
   holdings: RawHolding[] = rawHoldings,
   priceOf: (assetId: string, portfolioId?: string) => { price: number; change24h: number } | undefined = (id) => mockPrices[id],
   targets = targetPercentages,
+  /** What the shares are of, when that is known better than by adding up the rows. */
+  total?: number,
 ): PortfolioSummary {
   // Step 1: Calculate holdings with values
   const portfolioHoldings: PortfolioHolding[] = holdings
@@ -74,7 +76,7 @@ export function calculatePortfolio(
     .filter((h) => h.quantity > 0 || h.value > 0)
 
   // Step 2: Calculate total and percentages
-  const totalValue = portfolioHoldings.reduce((sum, h) => sum + h.value, 0)
+  const totalValue = total ?? portfolioHoldings.reduce((sum, h) => sum + h.value, 0)
   
   portfolioHoldings.forEach((h) => {
     h.percentage = totalValue > 0 ? (h.value / totalValue) * 100 : 0

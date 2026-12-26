@@ -150,7 +150,7 @@ describe('CashflowPage', () => {
     show()
     await screen.findByRole('table', { name: 'Income by month' })
     expect(incomeRequests()).toEqual([
-      { portfolioId: 'p1', from: `${thisYear}-01-01T00:00:00.000Z`, to: `${thisYear + 1}-01-01T00:00:00.000Z`, quoteAssetId: 'usd' },
+      { from: `${thisYear}-01-01T00:00:00.000Z`, to: `${thisYear + 1}-01-01T00:00:00.000Z`, quoteAssetId: 'usd' },
     ])
     await userEvent.click(screen.getByRole('button', { name: 'Previous year' }))
     await waitFor(() => expect(incomeRequests().at(-1)).toMatchObject({ from: `${thisYear - 1}-01-01T00:00:00.000Z` }))

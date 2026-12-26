@@ -188,8 +188,12 @@ Browser → Traefik → psina /verify (forwardAuth)
 2. `USE_LIVE_PRICES=true` → mock holdings + CoinGecko prices
 3. fallback → mock holdings + mock prices
 
-Portfolio totals shown across the page (header, summary card, holdings) all use
-the client-side calculatePortfolio total for consistency.
+Unscoped, the total is one CalculatePortfolioValue with no portfolio named and the
+prices are one BALANCE heatmap grouped by portfolio: the server says what is in the
+total, positions in no portfolio included, and shares are of that number. Cash flow
+asks for one GetIncomeReport the same way. A backend up to 0.38 refuses a request
+that names no portfolio (InvalidArgument); only then are the marked portfolios asked
+one by one and added up (`nullIfOnlyByPortfolio`). Any other failure is shown.
 
 ## PAT / MCP auth (settings)
 

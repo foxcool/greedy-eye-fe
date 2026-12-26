@@ -14,11 +14,11 @@ import {
   getAllocationChartData,
 } from '@/lib/mocks'
 import type { PortfolioSummary, AllocationSlice, ValuationCoverage, ExcludedHoldings } from '@/lib/types/portfolio-view'
-import { listPortfolios, listHoldings, listAccounts, calculatePortfolioValue } from '@/lib/api/portfolio-api'
+import { listPortfolios, listHoldings, listAccounts, calculateMyTotal, calculatePortfolioValue } from '@/lib/api/portfolio-api'
 import { listSharedPortfolios } from '@/lib/api/access-api'
 import { guestAccounts, inTotal, isShared, knowsMarks } from '@/lib/portfolios/access'
 import { listAssetsByIds } from '@/lib/api/assets-api'
-import { fetchPortfolioPriceMap } from '@/lib/api/price-map'
+import { fetchMyPriceMap, fetchPortfolioPriceMap, OUTSIDE } from '@/lib/api/price-map'
 import { buildRawHoldings } from '@/lib/api/adapters'
 import { holdingToDecimal, type PortfolioValueResponse } from '@/lib/api/backend-types'
 import { usePortfolioScope } from '@/lib/portfolio-scope'
@@ -32,18 +32,20 @@ interface PortfolioQueryResult extends PortfolioSummary {
 /**
  * Merge the per-portfolio coverage reports into one. Counts add up; the capped
  * unpriced lists concatenate, and truncation is sticky — if any portfolio
- * truncated its list, the merged list is short too.
+ * truncated its list, the merged list is short too. A report over several
+ * portfolios says of each position which one it is in, and has no id of its own.
  */
-function mergeCoverage(values: (PortfolioValueResponse | null)[], ids: string[], shared: Set<string>): ValuationCoverage | undefined {
-  const reports = values.flatMap((v, i) => (v?.coverage ? [{ ...v, sharedPortfolioId: shared.has(ids[i]) ? ids[i] : undefined }] : []))
+function mergeCoverage(values: (PortfolioValueResponse | null)[], ids: (string | undefined)[], shared: Set<string>): ValuationCoverage | undefined {
+  const reports = values.flatMap((v, i) => (v?.coverage ? [{ ...v, of: ids[i] }] : []))
   if (reports.length === 0) return undefined
+  const sharedId = (id?: string) => (id && shared.has(id) ? id : undefined)
 
   return reports.reduce<ValuationCoverage>((acc, v) => {
     const c = v.coverage!
     return {
       pricedCount: (acc.pricedCount ?? 0) + (c.pricedCount ?? 0),
       unpricedCount: (acc.unpricedCount ?? 0) + (c.unpricedCount ?? 0),
-      unpriced: [...(acc.unpriced ?? []), ...(c.unpriced ?? []).map((u) => ({ ...u, sharedPortfolioId: v.sharedPortfolioId }))],
+      unpriced: [...(acc.unpriced ?? []), ...(c.unpriced ?? []).map((u) => ({ ...u, sharedPortfolioId: sharedId(u.portfolioId ?? v.of) }))],
       unpricedTruncated: acc.unpricedTruncated || (c.unpricedTruncated ?? false),
     }
   }, {})
@@ -75,32 +77,39 @@ export function usePortfolio() {
     queryFn: async () => {
       if (USE_BACKEND_API) {
         // Fetch holdings data from backend
-        const [own, shared] = await Promise.all([listPortfolios(), listSharedPortfolios()])
+        const [own, shared, myTotal] = await Promise.all([
+          listPortfolios(),
+          listSharedPortfolios(),
+          portfolioId ? null : calculateMyTotal('usd'),
+        ])
         const portfolios = [...own, ...shared.portfolios]
 
-        if (portfolios.length === 0 && !portfolioId) {
+        if (portfolios.length === 0 && !portfolioId && !myTotal) {
           // No portfolios yet — return empty portfolio
           return { ...calculatePortfolio([]), isLivePrices: false, dataSource: 'backend' as const }
         }
 
         // When scoped, value just the one portfolio — flagged or not, on its own
-        // it is worth what it holds. Otherwise sum across the ones the reader counts
-        // in their total, which the server says of each, other people's included.
-        const counted = portfolios.filter(inTotal)
-        const valuedIds = portfolioId ? [portfolioId] : counted.map(p => p.id)
+        // it is worth what it holds. Otherwise the server says what the reader's
+        // total is and over which portfolios, other people's included. A backend up
+        // to 0.38 cannot, and there the marked ones are valued one by one and added
+        // up, which leaves out what lies in no portfolio.
+        const valuedIds = portfolioId
+          ? [portfolioId]
+          : (myTotal ? (myTotal.portfolios ?? []) : portfolios.filter(inTotal)).map(p => p.id)
         // Account names of other people's portfolios are asked for by portfolio.
         const guestOf = portfolios.filter(p => isShared(p) && valuedIds.includes(p.id))
 
         // Fetch all data in parallel. listHoldings is scoped by portfolioId when set;
         // unscoped it has to be told whose set it is, the backend list is raw by
         // default. A backend without marks knows the owner's flag alone.
-        const set = knowsMarks(portfolios) ? { inMyTotal: true } : { omitExcludedFromTotals: true }
+        const set = myTotal || knowsMarks(portfolios) ? { inMyTotal: true } : { omitExcludedFromTotals: true }
         // Target allocations are per-portfolio, so only fetch the rule when scoped.
-        const [holdings, accounts, beValues, priceResult, rules] = await Promise.all([
+        const [holdings, accounts, beValues, prices, rules] = await Promise.all([
           listHoldings(portfolioId ? { portfolioId } : set),
           Promise.all([listAccounts(), ...guestOf.map(async p => guestAccounts(p, await listAccounts(p.id)))]).then(lists => lists.flat()),
-          Promise.all(valuedIds.map(id => calculatePortfolioValue(id, 'usd').catch(() => null))),
-          fetchPortfolioPriceMap(valuedIds),
+          myTotal ? [myTotal] : Promise.all(valuedIds.map(id => calculatePortfolioValue(id, 'usd').catch(() => null))),
+          myTotal ? fetchMyPriceMap().then(byPortfolio => ({ byPortfolio, isLive: true })) : fetchPortfolioPriceMap(valuedIds),
           portfolioId ? listRules({ portfolioId }).catch(() => []) : Promise.resolve([]),
         ])
         // Only the assets these holdings point at. This read used to be the
@@ -119,16 +128,19 @@ export function usePortfolio() {
         // allocations are produced and the target UI hides itself.
         const targets = readTargets(rules.find((r) => r.ruleType === TARGET_ALLOCATION_RULE_TYPE))
         // A position is valued in its own portfolio only. One in no portfolio is the
-        // reader's, and the backend weighs it together with their other money.
+        // reader's, and the backend weighs it together with their other money, so
+        // where it gives no price for it the price in a portfolio of theirs stands.
         const sharedIds = new Set(guestOf.map(p => p.id))
         const ownIds = valuedIds.filter(id => !sharedIds.has(id))
         const priceOf = (assetId: string, inPortfolio?: string) => {
-          const from = portfolioId ? [portfolioId] : inPortfolio ? [inPortfolio] : ownIds
-          return from.map(id => priceResult.byPortfolio[id]?.[assetId]).find(Boolean)
+          const from = portfolioId ? [portfolioId] : inPortfolio ? [inPortfolio] : [OUTSIDE, ...ownIds]
+          return from.map(id => prices.byPortfolio[id]?.[assetId]).find(Boolean)
         }
         // Rows carry a price only where the backend stored one; the rest are
         // marked unpriced and shown as present-but-unvalued.
-        const portfolio = calculatePortfolio(rawHoldings, priceOf, targets)
+        // Shares are of the total on screen.
+        const portfolio = calculatePortfolio(rawHoldings, priceOf, targets,
+          myTotal ? holdingToDecimal(myTotal.totalValueAmount, myTotal.decimals) : undefined)
 
         // Sum backend-calculated portfolio values (uses stored prices, COALESCE for portfolio_id).
         const beTotal = beValues.reduce((sum, v) => {
@@ -149,13 +161,14 @@ export function usePortfolio() {
         return {
           ...portfolio,
           totalValue,
-          coverage: mergeCoverage(beValues, valuedIds, sharedIds),
+          coverage: mergeCoverage(beValues, myTotal ? [] : valuedIds, sharedIds),
           excluded: mergeExcluded(beValues),
           // A valuation that failed adds nothing, so the total has to say so.
-          notValued: valuedIds
+          // The one answer for everything is there or the whole query has failed.
+          notValued: (myTotal ? [] : valuedIds)
             .filter((_, i) => beValues[i] === null)
             .map(id => portfolios.find(p => p.id === id)?.name ?? 'this portfolio'),
-          isLivePrices: priceResult.isLive,
+          isLivePrices: prices.isLive,
           dataSource: 'backend' as const,
         }
       }

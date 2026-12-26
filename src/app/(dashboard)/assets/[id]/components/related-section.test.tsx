@@ -45,6 +45,8 @@ beforeEach(() => {
       pageToken
         ? json({ holdings: [holding('h2', peg.id, '200000000000000003', 18)] })
         : json({ holdings: [holding('h1', gold.id, '123400000001', 8)], nextPageToken: 'p2' }),
+    // Of no interest here; refused, as a backend up to 0.38 does.
+    CalculatePortfolioValue: () => json({ code: 'invalid_argument', message: 'portfolio_id is required' }, 400),
     ListAssets: () => json({ assets: [gold, peg, iou] }),
     GetHeatmap: () =>
       json({

@@ -26,10 +26,11 @@ import { formatCurrency } from '@/lib/mocks'
 export type IncomeScope = { portfolioId: string } | { accountId: string }
 
 /**
- * A report covers one portfolio or one account, so "all" is every portfolio the
- * reader counts in their runway, which the server says of each, and every account
- * of theirs outside any. The runway sums its income the same way, and the two
- * figures have to agree. A service account is a provider key and earns nothing.
+ * To a backend up to 0.38 a report covers one portfolio or one account, so "all"
+ * is every portfolio the reader counts in their runway, which the server says of
+ * each, and every account of theirs outside any. Its runway sums the income the
+ * same way, and the two figures have to agree. A service account is a provider key
+ * and earns nothing.
  */
 export function incomeScopes(portfolioId: string | undefined, portfolios: Portfolio[], accounts: Account[]): IncomeScope[] {
   if (portfolioId) return [{ portfolioId }]

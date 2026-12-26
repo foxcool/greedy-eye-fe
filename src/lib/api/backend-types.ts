@@ -113,7 +113,7 @@ export interface Holding {
   id: string
   // int64 serialized as string in JSON
   amount: string
-  decimals: number
+  decimals?: number
   assetId: string
   accountId: string
   portfolioId?: string
@@ -396,7 +396,7 @@ export interface StoredPrice {
   assetId: string
   baseAssetId: string
   interval: string
-  decimals: number
+  decimals?: number
   // int64 serialized as string in JSON
   last: string
   open?: string
@@ -417,7 +417,7 @@ export interface PortfolioValueResponse {
   quoteAssetId: string
   // int64 serialized as string in JSON
   totalValueAmount: string
-  decimals: number
+  decimals?: number
   calculationTime: string
   // Quarantined holdings kept out of the total but disclosed so the number never
   // silently diverges from the wallet.
@@ -671,16 +671,19 @@ export interface RunwayWithinBudgets {
   notes?: string[]
 }
 
+// Proto3 JSON omits a zero, so a missing `decimals` is 0: shares, a token
+// without a fraction. That is why the readers below default it.
+//
 // A raw amount may itself carry a fraction ("15.5" at 1 decimal is 1.55), which
 // BigInt refuses. The same amount as a whole number at a wider scale.
-function wholeRaw(raw: string, decimals: number): { raw: string; scale: number } {
+function wholeRaw(raw: string, decimals = 0): { raw: string; scale: number } {
   const [whole, fraction = ''] = raw.split('.')
   return { raw: whole + fraction, scale: decimals + fraction.length }
 }
 
 // Converts a raw holding amount string to a decimal number, for display.
 // e.g. holdingToDecimal("1140000", 8) → 0.0114
-export function holdingToDecimal(amount: string | undefined | null, decimals: number): number {
+export function holdingToDecimal(amount: string | undefined | null, decimals = 0): number {
   if (!amount) return 0
   const { raw, scale } = wholeRaw(amount, decimals)
   return Number(BigInt(raw)) / Math.pow(10, scale)
@@ -702,7 +705,7 @@ export function decimalToHolding(value: number, decimals: number): string {
 // at 18 decimals is "1234.567890123456789012", with no float in between and
 // trailing zeros of the fraction dropped. For a field a person edits — what
 // it shows is what an unedited save sends back.
-export function rawToDecimalString(amount: string | undefined | null, decimals: number): string {
+export function rawToDecimalString(amount: string | undefined | null, decimals = 0): string {
   if (!amount) return '0'
   const { raw, scale } = wholeRaw(amount, decimals)
   const negative = raw.startsWith('-')
@@ -717,7 +720,7 @@ export function rawToDecimalString(amount: string | undefined | null, decimals: 
 // 8), so each raw amount is brought to the widest scale before adding.
 export function sumQuantities(holdings: Pick<Holding, 'amount' | 'decimals'>[]): string {
   const parts = holdings.map(({ amount, decimals }) => {
-    const { raw, scale } = wholeRaw(amount || '0', decimals ?? 0)
+    const { raw, scale } = wholeRaw(amount || '0', decimals)
     return { raw: BigInt(raw), scale }
   })
   const scale = Math.max(0, ...parts.map((p) => p.scale))

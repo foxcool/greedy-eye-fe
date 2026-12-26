@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decimalStringToRaw, decimalToHolding, holdingToDecimal, rawToDecimalString } from './backend-types'
+import { decimalStringToRaw, decimalToHolding, holdingToDecimal, rawToDecimalString, sumQuantities } from './backend-types'
 
 // Money on the wire is a raw integer string scaled by `decimals`. The holding
 // form reads it into a text field and writes it back; a save that changes
@@ -24,6 +24,12 @@ describe('raw amount <-> decimal text', () => {
     expect(rawToDecimalString('500000000', 8)).toBe('5')
     expect(rawToDecimalString('42', 0)).toBe('42')
     expect(rawToDecimalString(undefined, 8)).toBe('0')
+  })
+
+  it('reads missing decimals as 0: the server omits a zero', () => {
+    expect(holdingToDecimal('42', undefined)).toBe(42)
+    expect(rawToDecimalString('42', undefined)).toBe('42')
+    expect(sumQuantities([{ amount: '42' }, { amount: '15', decimals: 1 }])).toBe('43.5')
   })
 
   it('refuses rather than rounds', () => {

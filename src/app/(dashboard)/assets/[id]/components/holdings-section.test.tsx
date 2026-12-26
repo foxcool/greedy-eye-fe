@@ -44,9 +44,10 @@ const queryStub = (data: unknown, state: { isSuccess?: boolean; isError?: boolea
 function stubQueries({
   portfolios = [paper] as Portfolio[] | null,
   error = null as Error | null,
+  held = holding,
 } = {}) {
   vi.mocked(useInventory).mockReturnValue({
-    holdings: [holding],
+    holdings: [held],
     accounts: [wallet],
     portfolios: portfolios ?? undefined,
     complete: portfolios !== null,
@@ -96,6 +97,17 @@ describe('HoldingsSection status while portfolio membership is unknown', () => {
       screen.getByText(/The status could not be determined: the portfolios or accounts did not load/)
     ).toBeInTheDocument()
   })
+})
+
+it('shows a holding and a price without decimals as whole numbers: the server omits a zero', () => {
+  stubQueries({ held: { ...holding, amount: '42', decimals: undefined } })
+  vi.mocked(useLatestPrice).mockReturnValue({ data: { last: '3' } } as never)
+  const row = renderSection()
+
+  expect(within(row).getByText('0d', { exact: false })).toHaveTextContent('·0d')
+  expect(row).toHaveTextContent('42')
+  expect(row).toHaveTextContent('$126')
+  expect(row).not.toHaveTextContent('NaN')
 })
 
 describe('HoldingsSection row dimming', () => {

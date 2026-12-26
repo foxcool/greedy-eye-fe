@@ -399,6 +399,7 @@ describe('entering a code', () => {
     expect(await screen.findByText('Ann Demo')).toBeInTheDocument()
     expect(screen.getByText(/^Can view\./)).toBeInTheDocument()
     expect(screen.getByText('An administrator sees everything.')).toBeInTheDocument()
+    expect(screen.getByText('The owner of this portfolio will see your full email address.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open the portfolio' })).toBeDisabled()
     expect(requests('AcceptPortfolioInvitation')).toEqual([])
 

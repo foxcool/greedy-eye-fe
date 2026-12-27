@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { Treemap, ResponsiveContainer, Tooltip } from 'recharts'
 import type { HeatmapNode, HeatmapNodeMember } from '@/lib/api/backend-types'
 import { formatCurrency } from '@/lib/mocks'
+import { cn } from '@/lib/utils'
 import { groupedMembers, TileMembers } from './tile-members'
 
 // Change % beyond which the tile color saturates (coin360 convention).
@@ -78,8 +79,15 @@ export function HeatTile(props: TileProps) {
   if (depth === 0) return null
   if (width <= 0 || height <= 0) return null
 
-  const showLabel = width > 52 && height > 26
-  const showChange = showLabel && height > 44
+  // A narrow tile turns its symbol on its side when that gives it more room.
+  // The width is estimated: an average capital at the smallest size, 10 px.
+  const fitsAcross = (label?.length ?? 0) * 7.5 <= width - 6
+  const vertical = width <= 52 && height > width && !fitsAcross
+  const [along, across] = vertical ? [height, width] : [width, height]
+  // Below this not even a shortened symbol is readable.
+  const showLabel = along >= 24 && across >= 14
+  const line = Math.min(20, across - 2)
+  const showChange = width > 52 && height > 44
   const clickable = Boolean(assetId && onLeafClick)
   // An unknown change is drawn in the neutral colours of a flat one.
   const textColor = tileText(colorValue ?? 0)
@@ -111,10 +119,15 @@ export function HeatTile(props: TileProps) {
       />
       {showLabel && (
         // HTML, because SVG text has no ellipsis: a long symbol ran over both edges.
-        <foreignObject x={x + 3} y={y + height / 2 - (showChange ? 19 : 10)} width={width - 6} height={20}>
+        <foreignObject
+          x={vertical ? x + (width - line) / 2 : x + 3}
+          y={vertical ? y + 3 : y + height / 2 - (showChange ? 19 : line / 2)}
+          width={vertical ? line : width - 6}
+          height={vertical ? height - 6 : line}
+        >
           <div
-            className="truncate text-center font-semibold leading-5"
-            style={{ color: textColor, fontSize: Math.min(14, Math.max(10, width / 8)) }}
+            className={cn('truncate text-center font-semibold', vertical && 'h-full [writing-mode:vertical-rl]')}
+            style={{ color: textColor, fontSize: Math.min(14, Math.max(10, width / 8)), lineHeight: `${line}px` }}
           >
             {label}
           </div>

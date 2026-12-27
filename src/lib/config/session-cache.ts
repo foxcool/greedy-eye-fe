@@ -42,7 +42,7 @@ export function marksSeen(qc: QueryClient, seenNow: boolean): boolean {
 }
 
 /** Everything added up over portfolios. */
-const OVER_PORTFOLIOS = ['portfolio', 'heatmap', 'runway', 'holdings', 'cashflow', 'prices']
+const OVER_PORTFOLIOS = ['portfolio', 'heatmap', 'runway', 'holdings', 'cashflow', 'prices', 'payouts']
 
 /**
  * Compare the portfolios opened to the reader with the last answer. When one that

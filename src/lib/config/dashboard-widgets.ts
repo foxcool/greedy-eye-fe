@@ -19,6 +19,7 @@ export type WidgetId =
   | 'runway'
   | 'interest-rates'
   | 'yields'
+  | 'payouts'
   | 'markets'
   | 'crypto-overview'
   | 'news'
@@ -103,6 +104,14 @@ const SCOPE_FIELD: ParamField = {
   ],
 }
 
+/** The backend takes 1 to 365 days. */
+const DAYS_FIELD: ParamField = {
+  key: 'days',
+  label: 'Period',
+  kind: 'select',
+  options: ['30', '90', '180', '365'].map(value => ({ value, label: `${value} days` })),
+}
+
 export const WIDGET_DEFINITIONS: Record<WidgetId, WidgetDefinition> = {
   'portfolio-value': {
     type: 'portfolio-value',
@@ -152,6 +161,14 @@ export const WIDGET_DEFINITIONS: Record<WidgetId, WidgetDefinition> = {
     defaultParams: {},
     defaultSize: 'm',
     fields: [],
+  },
+  payouts: {
+    type: 'payouts',
+    title: 'Upcoming payouts',
+    description: 'Dividends and coupons the papers you hold are to pay, by date, for one portfolio or all of them.',
+    defaultParams: { portfolioId: '', days: '90' },
+    defaultSize: 'm',
+    fields: [PORTFOLIO_FIELD, DAYS_FIELD],
   },
   markets: {
     type: 'markets',

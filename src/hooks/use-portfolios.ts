@@ -54,6 +54,7 @@ export function useSetPortfolioExcludedFromTotals() {
       qc.invalidateQueries({ queryKey: ['heatmap'] })
       qc.invalidateQueries({ queryKey: ['runway'] })
       qc.invalidateQueries({ queryKey: ['holdings'] })
+      qc.invalidateQueries({ queryKey: ['payouts'] })
     },
   })
 }

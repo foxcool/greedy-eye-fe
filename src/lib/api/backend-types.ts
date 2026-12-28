@@ -1044,3 +1044,93 @@ export interface GetSpendingReportResponse {
   unread?: UnreadSpending[]
   gaps?: string[]
 }
+
+// --- Upcoming payouts (GetUpcomingPayouts) ---
+// A plan and not income. Dates are UTC days, "YYYY-MM-DD"; amounts are plain
+// decimals. What the source does not state is absent, never zero.
+
+export type PayoutKind = 'PAYOUT_KIND_UNSPECIFIED' | 'PAYOUT_KIND_DIVIDEND' | 'PAYOUT_KIND_COUPON'
+
+export type PayoutStatus =
+  | 'PAYOUT_STATUS_UNSPECIFIED'
+  | 'PAYOUT_STATUS_DECLARED'
+  | 'PAYOUT_STATUS_NOT_CONFIRMED'
+  | 'PAYOUT_STATUS_CANCELLED'
+  // A coupon of the bond's schedule.
+  | 'PAYOUT_STATUS_SCHEDULED'
+
+export type PayoutTax = 'PAYOUT_TAX_UNSPECIFIED' | 'PAYOUT_TAX_NOT_STATED' | 'PAYOUT_TAX_BEFORE' | 'PAYOUT_TAX_AFTER'
+
+export type PayoutDateBasis =
+  | 'PAYOUT_DATE_BASIS_UNSPECIFIED'
+  | 'PAYOUT_DATE_BASIS_PAYMENT'
+  // The payment date is not known.
+  | 'PAYOUT_DATE_BASIS_RECORD'
+
+export interface UpcomingPayout {
+  // Described in the papers of the answer.
+  assetId: string
+  kind?: PayoutKind
+  status?: PayoutStatus
+  // The day the row stands at; dateBasis says which date it is.
+  date: string
+  dateBasis?: PayoutDateBasis
+  paymentDate?: string
+  recordDate?: string
+  lastBuyDate?: string
+  declaredDate?: string
+  // Whether that day is before today; absent with the date.
+  recordDatePassed?: boolean
+  lastBuyDatePassed?: boolean
+  amountPerPaper?: string
+  // ISO code, absent with the amount.
+  currency?: string
+  tax?: PayoutTax
+  // For the quantity held now. Absent also for a cancelled payout.
+  amountIfHeld?: string
+  sourceType?: string
+}
+
+// A day on which a bond may be ended early. No money is paid by it alone.
+export interface BondOffer {
+  assetId: string
+  date: string
+  // The source's own code, which it does not explain.
+  sourceType?: string
+}
+
+// Why a paper has no schedule, or none newer than readAt.
+export type PayoutGap =
+  | 'PAYOUT_GAP_UNSPECIFIED'
+  | 'PAYOUT_GAP_NOT_BOUND'
+  | 'PAYOUT_GAP_NOT_READ_YET'
+  | 'PAYOUT_GAP_UNREADABLE'
+  | 'PAYOUT_GAP_UNKNOWN_PAPER'
+  | 'PAYOUT_GAP_NO_ACCOUNT'
+
+export interface PayoutPaper {
+  assetId: string
+  symbol?: string
+  name?: string
+  type?: AssetType
+  quantity?: string
+  // Absent when its schedule was never read: that it pays nothing is then not known.
+  readAt?: string
+  // Read more than 7 days ago.
+  stale?: boolean
+  gap?: PayoutGap
+}
+
+export interface GetUpcomingPayoutsResponse {
+  // By date, then by symbol.
+  payouts?: UpcomingPayout[]
+  offers?: BondOffer[]
+  // Every share, fund and bond held, whether it is to pay or not.
+  papers?: PayoutPaper[]
+  source?: string
+  // The source is turned off in the settings of the instance.
+  turnedOff?: boolean
+  // Both inclusive.
+  fromDate?: string
+  toDate?: string
+}

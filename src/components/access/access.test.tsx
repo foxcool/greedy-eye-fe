@@ -9,6 +9,7 @@ import { DashboardView } from '@/components/dashboard/dashboard-view'
 import { AssetsView } from '@/app/(dashboard)/assets/components/assets-view'
 import { HoldingsSection } from '@/app/(dashboard)/assets/[id]/components/holdings-section'
 import { PricesView } from '@/components/prices/prices-view'
+import { PayoutsWidget } from '@/components/dashboard/widgets/payouts-widget'
 import { RunwayWidget } from '@/components/dashboard/widgets/runway-widget'
 import { BalanceHeatmap } from '@/components/heatmap/balance-heatmap'
 import { AllocationBars } from '@/components/portfolio/allocation-bars'
@@ -322,6 +323,38 @@ describe('the total', () => {
     expect(client.getQueryData(['rules', 'fund'])).toBeUndefined()
     release()
     expect(await screen.findByText('$100')).toBeInTheDocument()
+  })
+
+  it('and the payouts of its papers go at once too', async () => {
+    shared = [{ ...fund, marks: { inTotal: true } }]
+    const payouts = (amountIfHeld: string) => ({
+      papers: [{ assetId: 'coin', symbol: 'DEMO', readAt: '2026-06-17T05:00:00Z' }],
+      payouts: [{ assetId: 'coin', date: '2026-07-10', amountIfHeld, currency: 'RUB' }],
+    })
+    answers.GetUpcomingPayouts = payouts('600')
+    show(
+      <>
+        <LostMarks of={['total']} />
+        <PayoutsWidget title="Upcoming payouts" instance={{ id: 'w', type: 'payouts', params: {}, order: 0, size: 'm' }} />
+      </>
+    )
+    expect(await screen.findAllByText('600.00 RUB')).toHaveLength(2)
+
+    shared = []
+    answers.lost = { lostFromTotal: ['fund'] }
+    let release = () => {}
+    const slow = new Promise<void>((r) => (release = r))
+    const plain = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/GetUpcomingPayouts')) await slow
+      return plain(input, init)
+    })
+    answers.GetUpcomingPayouts = payouts('100')
+    await rereadList()
+    expect(await screen.findByText(/no longer open to you/)).toBeInTheDocument()
+    expect(screen.queryByText('600.00 RUB')).toBeNull()
+    release()
+    expect(await screen.findAllByText('100.00 RUB')).toHaveLength(2)
   })
 
   it('leaves out what is not marked', async () => {

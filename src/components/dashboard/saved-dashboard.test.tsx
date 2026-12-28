@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { parseDashboardConfig } from '@/lib/config/dashboard-widgets'
 import { DashboardView } from './dashboard-view'
@@ -50,4 +50,15 @@ it('draws the yields widget from a saved layout, from demo data', async () => {
   expect(await screen.findByText('2 open pool events')).toBeInTheDocument()
   expect(screen.getByText('risk-free 4.20%')).toBeInTheDocument()
   expect(screen.getByText(/About your USDT\./)).toBeInTheDocument()
+})
+
+it('draws the payouts widget from demo data, for the period it was saved with', async () => {
+  show({ version: 1, widgets: [{ id: 'p', type: 'payouts', params: { portfolioId: '', days: '30' }, order: 0, size: 'l' }] })
+  expect(await screen.findByText('Demo data, next 30 days')).toBeInTheDocument()
+  const rows = within(await screen.findByRole('list', { name: 'Payouts by date' })).getAllByRole('listitem')
+  expect(rows).toHaveLength(5)
+  expect(rows[0]).toHaveTextContent('DEMO-S1')
+  // The demo has no asset cards to open, and asks no backend.
+  expect(screen.queryByRole('link', { name: /DEMO/ })).toBeNull()
+  expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('GetUpcomingPayouts'))).toEqual([])
 })

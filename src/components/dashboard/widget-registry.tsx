@@ -9,6 +9,7 @@ import {
 } from '@/components/macro'
 import type { WidgetId, WidgetInstance } from '@/lib/config/dashboard-widgets'
 import { HeatmapWidget } from './widgets/heatmap-widget'
+import { PayoutsWidget } from './widgets/payouts-widget'
 import { PortfolioValueWidget } from './widgets/portfolio-value-widget'
 import { RunwayWidget } from './widgets/runway-widget'
 import { TopHoldingsWidget } from './widgets/top-holdings-widget'
@@ -52,6 +53,7 @@ export const WIDGET_COMPONENTS: Record<WidgetId, (props: WidgetProps) => React.R
   runway: RunwayWidget,
   'interest-rates': InterestRatesWidget,
   yields: YieldsWidget,
+  payouts: PayoutsWidget,
   markets: MarketsWidget,
   'crypto-overview': CryptoOverviewWidget,
   news: NewsWidget,

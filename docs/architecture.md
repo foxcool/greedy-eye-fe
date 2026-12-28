@@ -364,6 +364,7 @@ Defaults (`lib/config/query-client.ts`): `staleTime` 30s, `gcTime` 5min, one ret
 | Runway | 60 s, always asked on mount | no |
 | Macro widgets | 60 s | no |
 | Yields, pool events | 30 min | no |
+| Upcoming payouts | 5 min | no |
 | Dashboard layout | never refetched | no |
 
 There is **no polling interval anywhere**: prices are refreshed server-side by the

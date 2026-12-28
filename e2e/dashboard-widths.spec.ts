@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { BACKEND_MODE_PORT } from '../playwright.config'
+import { demoPayouts } from '../src/lib/mocks/payouts'
 import { demoRunway } from '../src/lib/mocks/runway'
 import { demoYieldAlerts, demoYieldRates } from '../src/lib/mocks/yields'
 import type { GetHeatmapResponse, YieldKind } from '../src/lib/api/backend-types'
@@ -59,7 +60,19 @@ const heatmap: GetHeatmapResponse = {
   },
 }
 
-const TYPES = ['portfolio-value', 'interest-rates', 'top-holdings', 'heatmap', 'runway', 'yields']
+const TYPES = ['portfolio-value', 'interest-rates', 'top-holdings', 'heatmap', 'runway', 'yields', 'payouts']
+
+/** The demo's payouts with a ticker, a name and an amount as long as they come. */
+function longPayouts(days: number) {
+  const answer = demoPayouts(days)
+  return {
+    ...answer,
+    payouts: answer.payouts?.map((p) => (p.currency === 'USD' ? { ...p, amountIfHeld: '1234567890.12' } : p)),
+    papers: answer.papers?.map((p) =>
+      p.symbol === 'DEMO-S2' ? { ...p, symbol: 'DEMOLONGTICKER', name: 'Demo International Holdings Corporation' } : p
+    ),
+  }
+}
 
 function answer(backend: FakeBackend, size: string) {
   const widgets = TYPES.map((type, order) => ({ id: type, type, params: {}, order, size }))
@@ -101,6 +114,7 @@ function answer(backend: FakeBackend, size: string) {
       }
     },
     GetYieldAlerts: () => demoYieldAlerts,
+    GetUpcomingPayouts: (body: Record<string, unknown>) => longPayouts(Number(body.days)),
   })
 }
 
@@ -194,5 +208,38 @@ test('the yields page fits its width, in both themes', async ({ page, backend })
         expect.soft(wide, `${tab} at ${width} px, ${colorScheme}`).toBeLessThanOrEqual(0)
       }
     }
+  }
+})
+
+test('the payouts widget works on a phone, by keyboard, in both themes', async ({ page, backend }) => {
+  test.setTimeout(120_000)
+  answer(backend, 'm')
+  const widgets = [{ id: 'p', type: 'payouts', params: { portfolioId: '', days: '90' }, order: 0, size: 'm' }]
+  backend.answers.GetSetting = () => ({ setting: { key: 'dashboard.v1', value: JSON.stringify({ version: 1, widgets }) } })
+  await page.setViewportSize({ width: 375, height: 1000 })
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await page.goto('')
+    const rows = page.getByRole('list', { name: 'Payouts by date' }).getByRole('listitem')
+    await expect(rows).toHaveCount(5, { timeout: 60_000 })
+
+    // What a finger has to hit.
+    const more = page.getByRole('button', { name: /^Show all/ })
+    const targets = [more, ...(await page.locator('main summary').all())]
+    expect(targets).toHaveLength(4)
+    for (const target of targets) expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(24)
+    await more.focus()
+    await page.keyboard.press('Enter')
+    await expect(rows).toHaveCount(7)
+    const offers = page.getByText(/^Bond offers, not payouts/)
+    await offers.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('No money is paid by the offer alone.')).toBeVisible()
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect.soft(wide, colorScheme).toBeLessThanOrEqual(0)
+
+    await rows.first().getByRole('link', { name: 'DEMO-S1' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/app\/assets\/demo-s1$/)
   }
 })

@@ -28,12 +28,13 @@ beforeEach(() => {
   vi.mocked(fetch).mockImplementation(async () => new Response('{}', { status: 200 }))
 })
 
-it.each(writes)('%s refreshes the holdings, the portfolio summary and the heatmap', async (_name, useWrite, input) => {
+it.each(writes)('%s refreshes the holdings, the portfolio summary, the heatmap and the payouts', async (_name, useWrite, input) => {
   const client = new QueryClient()
   const reads = [
     ['holdings', 'all'],
     ['portfolio', 'summary', { backend: true, portfolioId: undefined }],
     ['heatmap', 'balance', undefined, 'HEATMAP_WINDOW_24H'],
+    ['payouts', null, 90],
   ]
   for (const key of reads) client.setQueryData(key, {})
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -44,7 +45,7 @@ it.each(writes)('%s refreshes the holdings, the portfolio summary and the heatma
   await act(() => result.current.mutateAsync(input as never))
 
   const stale = reads.filter((key) => client.getQueryState(key)?.isInvalidated).map(([name]) => name)
-  expect(stale).toEqual(['holdings', 'portfolio', 'heatmap'])
+  expect(stale).toEqual(['holdings', 'portfolio', 'heatmap', 'payouts'])
 })
 
 it('merging assets also refreshes the prices and the rules it moved', async () => {

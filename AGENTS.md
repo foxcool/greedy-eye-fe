@@ -11,7 +11,7 @@
   `lib/config/dashboard-widgets.ts` (definitions) and
   `components/dashboard/widget-registry.tsx` (components). Real widgets:
   portfolio-value, heatmap, top-holdings, runway (per owner, no parameters),
-  interest-rates (GetMacroRates). The other macro widgets (markets, crypto,
+  interest-rates (GetMacroRates), payouts. The other macro widgets (markets, crypto,
   news) are mock-backed and offered in demo mode only
 - Portfolios: `/portfolios` aggregate overview + list; `/portfolios/[id]` with
   Overview / Holdings / Settings tabs, scoped via PortfolioScopeProvider
@@ -47,6 +47,11 @@
   the BALANCE heatmap, matched by the asset id the backend gives and never by ticker
   (`lib/yields/mine.ts`). "Idle" is only money that is liquid in a coin known to pay
   nothing; a backend up to 0.39.0 does not match, and the tab says so
+- Upcoming payouts (widget `payouts`, no page): dividends and coupons held papers are to
+  pay, by date (GetUpcomingPayouts), for one portfolio or the reader's total. A plan, not
+  income and not advice: totals are per currency and only of known amounts, a bond offer
+  is not a payout, and what is not known is said in words. The rules live in
+  `lib/payouts/view.ts`
 - Settings (`/settings`): psina PAT management (for MCP/external apps) + Accounts
   (Accounts moved here; `/accounts` redirects to `/settings`)
 - Live CoinGecko prices (60s polling) with mock fallback
@@ -141,6 +146,7 @@ src/
 │   ├── use-dashboard-config.ts # Dashboard layout (SettingsService / localStorage)
 │   ├── use-cashflow.ts         # Income and spending reports (backend / demo data)
 │   ├── use-yields.ts           # Yield rates and pool events (backend / demo data)
+│   ├── use-payouts.ts          # Upcoming dividends and coupons (backend / demo data)
 │   ├── use-holdings.ts  use-accounts.ts  use-assets.ts  use-prices.ts
 └── lib/
     ├── api/

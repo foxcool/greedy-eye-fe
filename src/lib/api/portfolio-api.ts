@@ -2,7 +2,7 @@
 // All methods use POST to /eye.v1.PortfolioService/<Method>.
 import { apiClient } from './client'
 import { nullIfOnlyByPortfolio } from '@/lib/portfolios/access'
-import type { Portfolio, Holding, Account, AccountHealthResponse, GetBurnResponse, PortfolioValueResponse, Provider } from './backend-types'
+import type { Portfolio, Holding, Account, AccountHealthResponse, GetBurnResponse, GetUpcomingPayoutsResponse, PortfolioValueResponse, Provider } from './backend-types'
 
 const RPC = (method: string) => `/eye.v1.PortfolioService/${method}`
 
@@ -301,5 +301,15 @@ export async function syncAccount(accountId: string): Promise<SyncAccountRespons
     // deadline that fires is the server's and the user sees its error rather
     // than a bare client abort.
     timeout: 210_000,
+  })
+}
+
+// --- Payouts ---
+
+// What the papers of one portfolio, or of the caller's total, are to pay from today on.
+export async function getUpcomingPayouts(portfolioId: string | undefined, days: number): Promise<GetUpcomingPayoutsResponse> {
+  return apiClient.post<GetUpcomingPayoutsResponse>(RPC('GetUpcomingPayouts'), {
+    ...(portfolioId ? { portfolioId } : {}),
+    days,
   })
 }

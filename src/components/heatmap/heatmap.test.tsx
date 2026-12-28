@@ -20,6 +20,30 @@ describe('HeatTile', () => {
     expect(container.textContent).toBe('BTC+2.1%')
   })
 
+  it.each([
+    { name: 'on its side in a narrow tile', width: 36, height: 92, label: 'STETH', vertical: true },
+    { name: 'upright in a narrow tile it fits', width: 36, height: 92, label: 'USDC', vertical: false },
+    { name: 'upright in a low tile', width: 90, height: 20, label: 'USDC', vertical: false },
+    { name: 'on its side in the narrowest tile that has text', width: 14, height: 60, label: 'USDC', vertical: true },
+  ])('draws the symbol $name, inside the tile', ({ width, height, label, vertical }) => {
+    const { container } = renderTile({ x: 100, y: 50, width, height, depth: 1, label, colorValue: 2.1 })
+    expect(container.textContent).toBe(label)
+    const box = container.querySelector('foreignObject')!
+    const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((a) => Number(box.getAttribute(a)))
+    expect(x).toBeGreaterThanOrEqual(101)
+    expect(y).toBeGreaterThanOrEqual(51)
+    expect(x + w).toBeLessThanOrEqual(100 + width - 1)
+    expect(y + h).toBeLessThanOrEqual(50 + height - 1)
+    expect(h > w).toBe(vertical)
+    expect(box.firstElementChild!.className.includes('vertical-rl')).toBe(vertical)
+  })
+
+  it('leaves a tile too small for any text without one', () => {
+    const { container } = renderTile({ x: 0, y: 0, width: 10, height: 60, depth: 1, label: 'USDC', colorValue: 2.1 })
+    expect(container.querySelector('rect')).not.toBeNull()
+    expect(container.textContent).toBe('')
+  })
+
   it('says a dash in the neutral colour when the change is not known', () => {
     const size = { x: 0, y: 0, width: 200, height: 100, depth: 1 }
     const { container } = renderTile({ ...size, label: 'NEWX' })

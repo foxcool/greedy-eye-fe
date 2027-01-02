@@ -145,7 +145,7 @@ function Fold({
   return (
     <details className={cn('min-w-0 text-xs text-muted-foreground open:basis-full', className)}>
       <summary className={cn('cursor-pointer break-words py-1', summaryClassName)}>
-        <Dated text={summary} />
+        <Wrapped text={summary} />
       </summary>
       <div className="space-y-0.5 pb-1">{children}</div>
     </details>
@@ -157,19 +157,23 @@ function Lines({ items }: { items: string[] }) {
     <ul className="space-y-0.5">
       {items.map((line) => (
         <li key={line} className="break-words">
-          <Dated text={line} />
+          <Wrapped text={line} />
         </li>
       ))}
     </ul>
   )
 }
 
-/** Text whose dates do not break at their hyphens. */
-function Dated({ text }: { text: string }) {
-  return text.split(/(\d{4}-\d{2}-\d{2})/).map((part, i) =>
+/** A date or a code with hyphens, or an amount with its currency, and the punctuation that holds to it. */
+const UNBROKEN = /(\(?\b[A-Z0-9]+(?:-[A-Z0-9]+)+\b[),.:;]*|<?[\d.,]*\d [A-Z]{3,}\b[),.:;]*)/
+
+/** Text that wraps between its words, and inside a date, a code or an amount only when it is wider than the line. */
+function Wrapped({ text }: { text: string }) {
+  return text.split(UNBROKEN).map((part, i) =>
     // Every second part is what the pattern matched.
     i % 2 === 1 ? (
-      <span key={i} className="whitespace-nowrap">
+      // The line under a link does not reach into an inline block by itself.
+      <span key={i} className="inline-block max-w-full break-words [text-decoration:inherit]">
         {part}
       </span>
     ) : (
@@ -181,7 +185,7 @@ function Dated({ text }: { text: string }) {
 function PaperLink({ assetId, paper }: { assetId: string; paper?: PayoutPaper }) {
   return (
     <AssetLink assetId={assetId} className="underline decoration-muted-foreground underline-offset-4">
-      {paperLabel(paper)}
+      <Wrapped text={paperLabel(paper)} />
     </AssetLink>
   )
 }
@@ -203,14 +207,16 @@ function PayoutRow({
   const dates = withDates && recordText(payout)
   return (
     <li className="py-1">
-      <div className="flex items-baseline justify-between gap-3">
+      {/* An amount with no room beside its paper goes whole to a line of its own. */}
+      <div className="flex flex-wrap items-baseline gap-x-3">
         <p className="min-w-0 break-words font-medium text-foreground">
           <time dateTime={payout.date} className="mr-2 whitespace-nowrap font-normal tabular-nums text-muted-foreground">
             {payout.date}
           </time>
+          <wbr />
           <PaperLink assetId={payout.assetId} paper={paper} />
         </p>
-        <p className={known ? 'min-w-0 break-words text-right tabular-nums text-foreground' : 'text-right text-xs text-muted-foreground'}>
+        <p className={cn('ml-auto min-w-0 break-words text-right', known ? 'tabular-nums text-foreground' : 'text-xs text-muted-foreground')}>
           {amount}
         </p>
       </div>
@@ -226,7 +232,7 @@ function PayoutRow({
       </div>
       {dates && (
         <p className="break-words text-xs text-muted-foreground">
-          <Dated text={dates} />
+          <Wrapped text={dates} />
         </p>
       )}
     </li>
@@ -257,7 +263,9 @@ function TotalsLine({ payouts }: { payouts: UpcomingPayout[] }) {
       ) : (
         <p className="font-medium text-foreground">No amount is known</p>
       )}
-      <p className="break-words text-xs text-muted-foreground">{notes.join(' · ')}</p>
+      <p className="break-words text-xs text-muted-foreground">
+        <Wrapped text={notes.join(' · ')} />
+      </p>
     </div>
   )
 }
@@ -273,7 +281,7 @@ function Offers({ data, papers }: { data: GetUpcomingPayoutsResponse; papers: Pa
         {days.map(({ assetId, date, codes }) => (
           <li key={`${date} ${assetId}`} className="break-words">
             <span className="whitespace-nowrap tabular-nums">{date}</span> <PaperLink assetId={assetId} paper={papers.get(assetId)} />
-            {codes.length > 0 && `, type ${codes.join(' and ')} at the source`}
+            {codes.length > 0 && ` · type ${codes.join(' and ')} at the source`}
           </li>
         ))}
       </ul>

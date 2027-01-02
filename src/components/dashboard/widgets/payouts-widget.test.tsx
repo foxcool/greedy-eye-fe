@@ -188,7 +188,7 @@ it('keeps bond offers apart from payouts, one line for a day', () => {
   const offers = screen.getByText(/^Bond offers/).closest('details')!
   expect(offers.open).toBe(false)
   expect(offers).toHaveTextContent('Bond offers, not payouts: 1, first on 2026-08-01')
-  expect(within(offers).getByRole('listitem')).toHaveTextContent('2026-08-01 B1, type O and C at the source')
+  expect(within(offers).getByRole('listitem')).toHaveTextContent('2026-08-01 B1 · type O and C at the source')
 })
 
 describe('papers without a current schedule', () => {

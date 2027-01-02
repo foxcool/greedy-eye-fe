@@ -7,9 +7,12 @@
 import {
   rawToDecimalString,
   type ConfirmSwapResponse,
+  type ExpenseCategory,
   type GetBurnResponse,
+  type OutflowClassificationResult,
   type PossibleSwaps,
   type SwapArrival,
+  type SwapCandidate,
   type SwapSide,
 } from '@/lib/api/backend-types'
 import { formatExact } from '@/lib/assets/group-position'
@@ -92,4 +95,38 @@ export function planText({ swap, valueDecimals }: ConfirmSwapResponse): string {
   const loss = swap?.arrivals?.[0]?.lossValue
   const cost = isPositive(loss) && !loss!.startsWith('-') && `, including the ${usd(rawToDecimalString(loss, valueDecimals))} the swap cost`
   return `Spending that counts this account will fall by ${usd(rawToDecimalString(value, valueDecimals))}${cost || ''}.`
+}
+
+/**
+ * What recording an outflow as spending changes. It is in the sums already, as not
+ * classified, unless it was confirmed once and is out of them.
+ */
+export function spendingPlanText(
+  { kind }: Pick<OutflowClassificationResult, 'kind'>,
+  { outflow, arrivalLost }: SwapCandidate,
+  decimals: number | undefined,
+  category: string
+): string {
+  if (kind === 'EXPENSE_KIND_OWN_TRANSFER') {
+    return 'It went to an address of your own, so it will be recorded as your own transfer and not as spending.'
+  }
+  const recorded = `It will be recorded as spending under ${category}.`
+  if (!arrivalLost) {
+    return `${recorded} Spending that counts this account keeps it, and it will no longer be among the possible swaps.`
+  }
+  return outflow.value === undefined
+    ? `${recorded} Not everything that left has a price, so spending that counts this account may rise by a sum not known here.`
+    : `${recorded} Spending that counts this account will rise by ${usd(rawToDecimalString(outflow.value, decimals))}.`
+}
+
+/** Each category by its place in the tree, subcategories after their own. */
+export function categoryOptions(categories: ExpenseCategory[]): { id: string; label: string }[] {
+  const nameOf = (c: ExpenseCategory) => c.name || 'A category without a name'
+  const ids = new Set(categories.map((c) => c.id))
+  return categories
+    .filter((c) => !c.parentId || !ids.has(c.parentId))
+    .flatMap((top) => [
+      { id: top.id, label: nameOf(top) },
+      ...categories.filter((c) => c.parentId === top.id).map((c) => ({ id: c.id, label: `${nameOf(top)}: ${nameOf(c)}` })),
+    ])
 }

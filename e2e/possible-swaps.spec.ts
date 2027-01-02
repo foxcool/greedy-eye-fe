@@ -8,7 +8,9 @@ import { test, expect, type FakeBackend } from './fixtures'
 // The demo has no possible swaps, so this runs in backend mode with invented answers.
 test.use({ baseURL: `http://localhost:${BACKEND_MODE_PORT}/app/` })
 
-const WIDTHS = [375, 820, 1440]
+const WIDTHS = [320, 375, 820, 1440]
+// No place to break it at.
+const LONG_WORD = 'demo_name_without_a_single_space_of_48_characters'
 
 const arrival = (id: string, symbol: string, amount: string, value: string | undefined, more: Partial<SwapArrival> = {}): SwapArrival => ({
   arrival: { eventId: id, accountName: 'Demo vault', chain: 'polygon', value, amounts: [{ symbol, amount, decimals: 6 }] },
@@ -19,7 +21,7 @@ const arrival = (id: string, symbol: string, amount: string, value: string | und
 const CANDIDATES: SwapCandidate[] = [
   {
     outflow: {
-      eventId: 'out-1', accountName: 'Demo wallet', chain: 'eth', executedAt: '2026-09-04T08:12:00Z', value: '50000',
+      eventId: 'out-1', accountName: LONG_WORD, chain: 'eth', executedAt: '2026-09-04T08:12:00Z', value: '50000',
       amounts: [{ symbol: 'USDX', amount: '500000000', decimals: 6 }],
     },
     arrivals: [
@@ -59,10 +61,33 @@ function answer(backend: FakeBackend) {
       if (b.dryRun === false) left.delete(b.outflowEventId)
       return { dryRun: b.dryRun, valueDecimals: 2, swap: { ...swap, arrivals: swap.arrivals?.filter((a) => a.arrival.eventId === b.arrivalEventId) } }
     },
+    ListExpenseCategories: () => ({
+      categories: [
+        ...['Fiat / cash', 'Housing', 'Food', 'Transport', 'Subscriptions', 'Travel', 'Health', 'Other'].map((name) => ({ id: name, name, system: true })),
+        { id: 'long', name: `A demo subcategory ${LONG_WORD}`, parentId: 'Subscriptions' },
+      ],
+    }),
+    ClassifyOutflows: (b: { classifications: { eventId: string; kind: string; categoryId: string }[]; dryRun?: boolean }) => {
+      const [item] = b.classifications
+      if (!left.has(item.eventId) || item.kind !== 'EXPENSE_KIND_SPEND') return { items: [{ eventId: item.eventId, error: 'outflow event not found' }] }
+      if (b.dryRun === false) left.delete(item.eventId)
+      return { dryRun: b.dryRun, items: [item] }
+    },
   })
 }
 
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+
+/** Whole on the screen, and nothing sticks out of it. */
+async function expectFits(page: Page, width: number) {
+  const dialog = page.getByRole('dialog')
+  const box = (await dialog.boundingBox())!
+  expect.soft(box.x).toBeGreaterThanOrEqual(0)
+  expect.soft(box.x + box.width).toBeLessThanOrEqual(width)
+  expect.soft(box.y).toBeGreaterThanOrEqual(0)
+  expect.soft(box.y + box.height).toBeLessThanOrEqual(900)
+  expect.soft(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0)
+}
 
 for (const width of WIDTHS) {
   test(`a possible swap is found from the runway and confirmed at ${width} px`, async ({ page, backend }) => {
@@ -90,12 +115,7 @@ for (const width of WIDTHS) {
     await page.keyboard.press('Enter')
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('group', { name: 'Plan' })).toContainText('will fall by $500.00')
-    const box = (await dialog.boundingBox())!
-    expect.soft(box.x).toBeGreaterThanOrEqual(0)
-    expect.soft(box.x + box.width).toBeLessThanOrEqual(width)
-    expect.soft(box.y).toBeGreaterThanOrEqual(0)
-    expect.soft(box.y + box.height).toBeLessThanOrEqual(900)
-    expect.soft(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0)
+    await expectFits(page, width)
 
     await dialog.getByRole('button', { name: 'Yes, my own swap' }).click()
     await expect(dialog).toBeHidden()
@@ -103,5 +123,40 @@ for (const width of WIDTHS) {
     await expect(swaps.getByRole('status')).toHaveText('Confirmed: 500 USDX is recorded as your own transfer.')
     await expect(heading).toBeFocused()
     await expect(page.getByText('of it may be swaps')).toBeHidden()
+  })
+
+  test(`a possible swap is recorded as spending by keyboard at ${width} px`, async ({ page, backend }) => {
+    test.setTimeout(120_000)
+    answer(backend)
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('cashflow')
+    const swaps = page.getByRole('region', { name: 'Possible swaps' })
+    const button = swaps.getByRole('button', { name: /^It was spending: 500 USDX/ })
+    await expect(button).toBeVisible({ timeout: 60_000 })
+    expect.soft(await sideways(page)).toBeLessThanOrEqual(0)
+
+    await button.focus()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('combobox', { name: 'Category' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('option', { name: 'Fiat / cash' })).toBeVisible()
+    const options = (await page.getByRole('listbox').boundingBox())!
+    expect.soft(options.x).toBeGreaterThanOrEqual(0)
+    expect.soft(options.x + options.width).toBeLessThanOrEqual(width)
+    // At a pace of hands: the list moves the focus by a timer after each letter.
+    await page.keyboard.type('Subscriptions: A', { delay: 40 })
+    await expect(page.getByRole('option', { name: /^Subscriptions: A/ })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(dialog.getByRole('group', { name: 'Plan' })).toContainText('recorded as spending under Subscriptions: A demo')
+    await expectFits(page, width)
+
+    await dialog.getByRole('button', { name: 'Yes, it was spending' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeHidden()
+    await expect(button).toBeHidden()
+    await expect(swaps.getByRole('status')).toContainText('Recorded: 500 USDX is spending under Subscriptions: A demo')
+    await expect(swaps.getByRole('heading')).toBeFocused()
+    expect.soft(await sideways(page)).toBeLessThanOrEqual(0)
   })
 }

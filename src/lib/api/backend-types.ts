@@ -1112,6 +1112,40 @@ export interface ConfirmSwapResponse {
   warnings?: string[]
 }
 
+// --- Classifying outflows (ListExpenseCategories, ClassifyOutflows) ---
+
+// Two levels: a subcategory names its parent.
+export interface ExpenseCategory {
+  id: string
+  name?: string
+  parentId?: string
+  // Shared by everybody, not the caller's own.
+  system?: boolean
+}
+
+export type ExpenseKind =
+  | 'EXPENSE_KIND_UNSPECIFIED'
+  | 'EXPENSE_KIND_SPEND'
+  | 'EXPENSE_KIND_OWN_TRANSFER'
+  | 'EXPENSE_KIND_ONE_OFF'
+  | 'EXPENSE_KIND_DUPLICATE'
+
+export interface OutflowClassificationResult {
+  eventId?: string
+  // May differ from the one asked for: what went to an own address is an own transfer.
+  kind?: ExpenseKind
+  categoryId?: string
+  // It was classified so already.
+  unchanged?: boolean
+  // The item was refused, though the call succeeded.
+  error?: string
+}
+
+export interface ClassifyOutflowsResponse {
+  items?: OutflowClassificationResult[]
+  warnings?: string[]
+}
+
 // --- Upcoming payouts (GetUpcomingPayouts) ---
 // A plan and not income. Dates are UTC days, "YYYY-MM-DD"; amounts are plain
 // decimals. What the source does not state is absent, never zero.

@@ -42,10 +42,12 @@
 - Possible swaps: how much of the spending may be swaps across chains that came back
   (`possible_swaps`), one line beside the spending and beside the burn of the runway
   tile. A guess: no sum is changed by it. The list on `/cashflow#possible-swaps`
-  (ListSwapCandidates) confirms a pair through a plan (ConfirmSwap, dry run first). It
-  covers the reader's own accounts only, so it is hidden with somebody else's
-  portfolio chosen. Nothing is shown when there is none, and in the demo. The rules
-  live in `lib/cashflow/swaps.ts`
+  (ListSwapCandidates) confirms a pair (ConfirmSwap) or records it as spending under a
+  category (ClassifyOutflows), each through a plan, dry run first. ClassifyOutflows
+  overwrites an earlier answer silently, so the list is asked again right before it
+  (`useRecordSpending`). It covers the reader's own accounts only, so it is hidden with
+  somebody else's portfolio chosen. Nothing is shown when there is none, and in the
+  demo. The rules live in `lib/cashflow/swaps.ts`
 - Yields (`/yields`, widget `yields`): what DeFi pools, OFZ, corporate bonds, RUONIA
   and US Treasuries pay (GetYieldRates) and open pool events (GetYieldAlerts). An
   observation, not advice: never ordered by rate, one section per currency, and

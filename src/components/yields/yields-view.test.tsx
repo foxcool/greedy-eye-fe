@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { GetYieldAlertsResponse, YieldRate } from '@/lib/api/backend-types'
+import type { GetYieldAlertsResponse, YieldKind, YieldRate } from '@/lib/api/backend-types'
 import type { YieldsData } from '@/lib/yields/view'
 import { YieldsPage, YieldsView } from './yields-view'
 
@@ -134,6 +134,46 @@ describe('YieldsView', () => {
     expect(old.getByText('last known')).toBeInTheDocument()
     expect(within(table('Russian corporate bonds')).queryByText('last known')).toBeNull()
     expect(screen.getByText(/^Bank of Russia did not answer.*read 2026-06-17/)).toBeInTheDocument()
+  })
+
+  it('names what was not read in full, without calling the rates old', () => {
+    const unreadKinds: YieldKind[] = ['YIELD_KIND_LIQUID_STAKING']
+    const stable = { rates: [pool('p', '90000000', '5')] }
+    const { unmount } = show({ ...stable, sources: [{ ...ok('defillama'), unreadKinds }] })
+    const notes = () => within(screen.getByRole('list', { name: /did not answer in full/ })).getAllByRole('listitem').map((li) => li.textContent)
+    const part = 'DefiLlama was not read in full. Liquid staking: only pools recorded here in the last seven days are listed.'
+    expect(notes()).toEqual([part])
+    expect(screen.queryByText('last known')).toBeNull()
+    unmount()
+
+    // Both at once: each keeps its meaning.
+    show({ ...stable, sources: [{ ...ok('defillama'), unreadKinds, refreshFailed: true }] })
+    expect(notes()).toEqual(['DefiLlama did not answer: its last known values are shown, and some may be missing.', part])
+    expect(within(table('DeFi stablecoin pools')).getByText('last known')).toBeInTheDocument()
+  })
+
+  it('tells a source still being read from one that failed', () => {
+    show({
+      sources: [
+        { source: 'fred', available: false, unavailableReason: 'not read yet', unreadKinds: ['YIELD_KIND_US_TREASURY'] },
+        { source: 'cbr', available: false, unavailableReason: 'status 503' },
+      ],
+    })
+    expect(screen.getByText('FRED is still being read: nothing of it is shown yet.')).toBeInTheDocument()
+    expect(screen.getByText('Still being read: FRED')).toBeInTheDocument()
+    expect(screen.getByText('Unavailable. Bank of Russia: status 503')).toBeInTheDocument()
+  })
+
+  it('offers to ask again only for what it has stopped asking for', async () => {
+    const fred = { source: 'fred', unreadKinds: ['YIELD_KIND_US_TREASURY'] as YieldKind[] }
+    const { unmount } = show({ sources: [fred] })
+    expect(screen.queryByRole('button', { name: 'Ask again' })).toBeNull()
+    unmount()
+    const askAgain = vi.fn()
+    show({ sources: [{ ...fred, givenUp: true }], askAgain })
+    expect(screen.queryByText(/still being read/i)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }))
+    expect(askAgain).toHaveBeenCalledOnce()
   })
 
   it('says a value is not stated rather than printing a zero', () => {

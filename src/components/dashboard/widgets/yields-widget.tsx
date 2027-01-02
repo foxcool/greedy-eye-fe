@@ -7,7 +7,7 @@ import { StaleNotes } from '@/components/yields/parts'
 import { useBalanceHeatmap, type HeatmapResult } from '@/hooks/use-heatmap'
 import { useYieldAlerts, useYieldRates, type YieldAlertsResult } from '@/hooks/use-yields'
 import { formatCurrency } from '@/lib/mocks/portfolio-utils'
-import { cannotMatch, myYields, nowText, rateSpread, riskFreeRate, staleNotes, touchedAssets } from '@/lib/yields/mine'
+import { cannotMatch, missingPools, myYields, nowText, rateSpread, riskFreeRate, staleNotes, touchedAssets } from '@/lib/yields/mine'
 import { openAlerts, percent, type YieldsData } from '@/lib/yields/view'
 import type { WidgetProps } from '../widget-registry'
 
@@ -33,12 +33,13 @@ export function YieldsCard({
   const riskFree = riskFreeRate(data)
   // In one line: the page says why.
   const stale = [...new Set(staleNotes(data, map).map((n) => n.what))]
+  const notes = stale.length > 0 ? [`Read earlier, could not be refreshed: ${stale.join(', ')}.`] : []
   return (
     <WidgetCard title={title} note={`risk-free ${riskFree === undefined ? 'not known' : percent(riskFree)}`}>
       <div className="space-y-2 text-sm">
         <Coins data={data} map={map} />
         <Events data={data} alerts={alerts} map={map} />
-        <StaleNotes notes={stale.length > 0 ? [`Read earlier, could not be refreshed: ${stale.join(', ')}.`] : []} />
+        <StaleNotes notes={[...notes, ...missingPools(data)]} />
         <p className="text-xs text-muted-foreground">
           Observation, not advice.{' '}
           <Link href="/yields" className="underline hover:text-foreground">

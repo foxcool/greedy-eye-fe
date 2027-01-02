@@ -876,6 +876,10 @@ export interface YieldSource {
   readAt?: string
   // The last read failed: its rates are the last known, and some may be missing.
   refreshFailed?: boolean
+  // Kinds not read in full (after 0.41.0). Of defillama only the pools recorded in the
+  // last seven days are listed then. Any other source is still being read, with
+  // available false too; not available and without these it has failed.
+  unreadKinds?: YieldKind[]
 }
 
 export interface GetYieldRatesResponse {

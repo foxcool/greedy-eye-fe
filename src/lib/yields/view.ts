@@ -66,12 +66,23 @@ export interface YieldsPart {
   data?: GetYieldRatesResponse
   pending?: boolean
   error?: string
+  /** Its source was still being read at the last answer, and it is not asked for again by itself. */
+  givenUp?: boolean
+}
+
+export interface SourceState extends YieldSource {
+  /** Still not read, and no part asks for it any more. */
+  givenUp?: boolean
 }
 
 export interface YieldsData {
   rates: YieldRate[]
   groups: YieldGroup[]
-  sources: YieldSource[]
+  sources: SourceState[]
+  /** Asks anew for what was given up; absent when nothing was. */
+  askAgain?: () => void
+  /** That request is under way. */
+  asking?: boolean
   /** The size limit the backend applied to pools. */
   minSizeUsd?: string
   /** Absent when the pools were not answered for, or by a backend that does not match them. */
@@ -83,9 +94,13 @@ export interface YieldsData {
 }
 
 export function mergeYields(parts: YieldsPart[]): YieldsData {
-  const sources = new Map<string, YieldSource>()
-  for (const s of parts.flatMap((p) => p.data?.sources ?? [])) {
+  const sources = new Map<string, SourceState>()
+  const answered = parts.flatMap((p) =>
+    (p.data?.sources ?? []).map((s): SourceState => (p.givenUp && isStillRead(s) ? { ...s, givenUp: true } : s))
+  )
+  for (const s of answered) {
     const seen = sources.get(s.source)
+    const unreadKinds = [...new Set([...(seen?.unreadKinds ?? []), ...(s.unreadKinds ?? [])])]
     // One publisher can stand behind several parts; it is unavailable only when
     // no part got anything from it.
     sources.set(
@@ -94,6 +109,9 @@ export function mergeYields(parts: YieldsPart[]): YieldsData {
         ? {
             ...(seen.available ? seen : s),
             refreshFailed: Boolean(seen.refreshFailed || s.refreshFailed),
+            ...(unreadKinds.length > 0 && { unreadKinds }),
+            // While one part still asks, more may come.
+            givenUp: ([seen, s].some((p) => p.givenUp) && ![seen, s].some(isAwaited)) || undefined,
           }
         : s
     )
@@ -252,14 +270,50 @@ export function emptyKindReason(kind: YieldKind, data: YieldsData): string {
   if (data.pending.includes(kind)) return 'Loading…'
   const failed = data.failed[kind]
   if (failed) return `Unavailable: ${failed}`
-  const down = data.sources.filter((s) => !s.available && KINDS[kind]?.sources.includes(s.source))
+  const own = data.sources.filter((s) => KINDS[kind]?.sources.includes(s.source))
+  const partly = own.filter((s) => s.unreadKinds?.includes(kind))
+  const reading = own.filter((s) => isStillRead(s) && (!s.available || partly.includes(s)))
+  if (reading.length > 0) {
+    const awaited = reading.filter(isAwaited)
+    const names = (awaited.length > 0 ? awaited : reading).map((s) => sourceLabel(s.source)).join(', ')
+    return awaited.length > 0 ? `Still being read: ${names}` : `Did not answer in time: ${names}`
+  }
+  const down = own.filter((s) => !s.available)
   if (down.length > 0) return `Unavailable: ${down.map(sourceProblem).join('; ')}`
+  if (partly.length > 0) return partly.map(partNote).join(' ')
   if (isPoolKind(kind) && data.minSizeUsd) return `No pools of ${usd(data.minSizeUsd)} or more are listed`
   return 'None listed'
 }
 
-export const sourceProblem = (s: YieldSource) =>
-  `${sourceLabel(s.source)}: ${s.unavailableReason ?? 'no reason given'}`
+/** The server goes on reading it, so a later answer has more. Never so of the pools: their next read is minutes away. */
+export const isStillRead = (s: YieldSource) => s.source !== 'defillama' && Boolean(s.unreadKinds?.length)
+
+/** Still being read, and the page will ask for it again. */
+const isAwaited = (s: SourceState) => isStillRead(s) && !s.givenUp
+
+export function sourceProblem(s: SourceState): string {
+  const reading = s.givenUp ? 'did not answer in time' : 'still being read'
+  return `${sourceLabel(s.source)}: ${isStillRead(s) ? reading : (s.unavailableReason ?? 'no reason given')}`
+}
+
+/** What of a source is not read in full, or undefined when nothing says so. */
+export function partNote(s: SourceState): string | undefined {
+  if (!s.unreadKinds?.length) return undefined
+  const [name, kinds] = [sourceLabel(s.source), s.unreadKinds.map(kindLabel).join(', ')]
+  if (s.givenUp) {
+    return s.available
+      ? `${name} did not answer in full in time. Not complete: ${kinds}.`
+      : `${name} did not answer in time: nothing of it is shown.`
+  }
+  if (isStillRead(s)) {
+    return s.available
+      ? `${name} is still being read. Not complete yet: ${kinds}.`
+      : `${name} is still being read: nothing of it is shown yet.`
+  }
+  return s.available
+    ? `${name} was not read in full. ${kinds}: only pools recorded here in the last seven days are listed.`
+    : undefined
+}
 
 /** A source that did not answer the latest request, while its earlier answer is shown. */
 export const silentSource = (s: YieldSource) =>
@@ -316,6 +370,8 @@ function noPremiumReason(r: YieldRate, { rates, sources }: Pick<YieldsData, 'rat
   }
   const down = sources.filter((s) => needed.includes(s.source) && !s.available)
   if (down.length > 0) return `risk-free rate not read. ${down.map(sourceProblem).join('; ')}`
+  const reading = sources.filter((s) => needed.includes(s.source) && isStillRead(s))
+  if (reading.length > 0) return `not given. ${reading.map(sourceProblem).join('; ')}`
   return 'not given, and the answer does not say why'
 }
 

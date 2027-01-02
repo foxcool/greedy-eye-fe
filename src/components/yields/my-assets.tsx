@@ -3,9 +3,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { HeatmapResult } from '@/hooks/use-heatmap'
 import type { Asset, YieldRate } from '@/lib/api/backend-types'
 import { formatCurrency } from '@/lib/mocks/portfolio-utils'
-import { cannotMatch, myYields, riskFreeRate, staleNotes, type MyAsset } from '@/lib/yields/mine'
+import { cannotMatch, missingPools, myYields, riskFreeRate, staleNotes, type MyAsset } from '@/lib/yields/mine'
 import { emptyKindReason, percent, usd, type YieldsData } from '@/lib/yields/view'
-import { Marks, StaleNotes } from './parts'
+import { AskAgain, Marks, StaleNotes } from './parts'
 
 const NAMED = 8
 const COIN = 'ASSET_TYPE_CRYPTOCURRENCY'
@@ -20,6 +20,7 @@ export interface MyAssetsProps {
 /** Each coin in the reader's total, whether it earns now, and what the largest pools for it pay. */
 export function MyAssets({ data, map, catalogue }: MyAssetsProps) {
   const riskFree = riskFreeRate(data)
+  const rateGivenUp = riskFree === undefined && data.sources.some((s) => s.source === 'fred' && s.givenUp)
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
@@ -29,7 +30,8 @@ export function MyAssets({ data, map, catalogue }: MyAssetsProps) {
         </span>
         . Assets by amount, pools largest first. An observation, not advice.
       </p>
-      <StaleNotes notes={staleNotes(data, map).map((n) => n.why)} />
+      {rateGivenUp && <AskAgain data={data} />}
+      <StaleNotes notes={[...staleNotes(data, map).map((n) => n.why), ...missingPools(data)]} />
       <Body data={data} map={map} catalogue={catalogue} />
     </div>
   )

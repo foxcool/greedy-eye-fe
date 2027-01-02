@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { Asset, GetHeatmapResponse, GetYieldAlertsResponse, HeatmapNode, YieldAsset, YieldRate } from '@/lib/api/backend-types'
 import { YieldsCard } from '@/components/dashboard/widgets/yields-widget'
 import type { YieldsData } from '@/lib/yields/view'
@@ -48,6 +48,36 @@ describe('MyAssets', () => {
       'a · Ethereum · $900M 4.00%', 'b · Ethereum · $500M 3.00%', 'c · Ethereum · $90M 5.00%',
     ])
     expect(screen.getByText('4.45%')).toBeInTheDocument()
+  })
+
+  it('says that pools are missing when their source was not read in full, on the page and in the widget', () => {
+    const props = {
+      map: mapOf(leaf('eth', 300)),
+      data: data([], [plain('eth')], { sources: [{ source: 'defillama', available: true, unreadKinds: ['YIELD_KIND_LIQUID_STAKING'] }] }),
+    }
+    const note = /^DefiLlama was not read in full. Liquid staking/
+    const { unmount } = render(<MyAssets {...props} />)
+    expect(screen.getByText(note)).toBeInTheDocument()
+    unmount()
+    render(<YieldsCard title="Yields" {...props} alerts={{ data: {} }} />)
+    expect(screen.getByText(note)).toBeInTheDocument()
+    expect(screen.queryByText(/could not be refreshed/)).toBeNull()
+  })
+
+  it('offers to ask again for the risk-free rate, and not for another source under it', () => {
+    const askAgain = vi.fn()
+    const props = (...sources: YieldsData['sources']) => ({
+      map: mapOf(leaf('usdt', 300)),
+      data: { ...data([], [plain('usdt')], { sources, askAgain }), rates: [] },
+    })
+    const tinvest = { source: 'tinvest', unreadKinds: ['YIELD_KIND_OFZ' as const], givenUp: true }
+    const { rerender } = render(<MyAssets {...props({ source: 'fred', unavailableReason: 'status 503' }, tinvest)} />)
+    expect(screen.queryByRole('button', { name: 'Ask again' })).toBeNull()
+
+    rerender(<MyAssets {...props({ source: 'fred', unreadKinds: ['YIELD_KIND_US_TREASURY'], givenUp: true })} />)
+    expect(screen.getByText(/did not answer in time: FRED/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Ask again' }))
+    expect(askAgain).toHaveBeenCalledOnce()
   })
 
   it('matches nothing to a counterfeit with the ticker of a real coin', () => {

@@ -8,7 +8,7 @@
 
 import type { GetHeatmapResponse, HeatmapNode, YieldAlert, YieldAsset, YieldKind, YieldRate, YieldSource } from '@/lib/api/backend-types'
 import { formatCurrency } from '@/lib/mocks/portfolio-utils'
-import { emptyKindReason, isPoolKind, percent, silentSource, sortRates, YIELD_KINDS, type YieldsData } from './view'
+import { emptyKindReason, isPoolKind, percent, partNote, silentSource, sortRates, YIELD_KINDS, type YieldsData } from './view'
 
 const POOLS_PER_ASSET = 3
 const POOL_KINDS = YIELD_KINDS.filter(isPoolKind)
@@ -67,6 +67,12 @@ export function staleNotes(data: YieldsData, map: { data?: GetHeatmapResponse; e
   if (riskFreeRate(data) !== undefined) add('risk-free rate', failed(['YIELD_KIND_US_TREASURY']), silent('fred'))
   if (map.data) add('amounts', map.error?.message)
   return notes
+}
+
+/** That pools are missing because the source was not read in full. */
+export function missingPools(data: YieldsData): string[] {
+  if (!data.assetMatches) return []
+  return data.sources.filter((s) => s.source === 'defillama').flatMap((s) => partNote(s) ?? [])
 }
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)

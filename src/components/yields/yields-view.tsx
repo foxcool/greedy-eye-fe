@@ -20,8 +20,10 @@ import {
   emptyKindReason,
   endedAlerts,
   isPoolKind,
+  isStillRead,
   kindLabel,
   openAlerts,
+  partNote,
   poolCheckLines,
   sectionTitle,
   sections,
@@ -33,7 +35,7 @@ import {
   type YieldsData,
 } from '@/lib/yields/view'
 import { MyAssets } from './my-assets'
-import { AlertLine, AlertsPanel, BondDates, Marks, PremiumFigure, RateFigure, ValueDate } from './parts'
+import { AlertLine, AlertsPanel, AskAgain, BondDates, Marks, PremiumFigure, RateFigure, ValueDate } from './parts'
 
 const ANY = 'any'
 const SIZES = ['10000000', '100000000', '500000000', '1000000000']
@@ -173,21 +175,25 @@ function Filter({
   )
 }
 
-/** Sources that did not answer. The rest of the page does not depend on them. */
+/** Sources that did not answer, or not in full. The rest of the page does not depend on them. */
 function SourceNotes({ data }: { data: YieldsData }) {
   const notes = data.sources.flatMap((s) => {
-    if (!s.available) return [`Unavailable. ${sourceProblem(s)}`]
-    return s.refreshFailed ? [silentSource(s)] : []
+    const part = partNote(s) ?? []
+    if (!s.available) return isStillRead(s) ? part : [`Unavailable. ${sourceProblem(s)}`]
+    return [s.refreshFailed ? silentSource(s) : [], part].flat()
   })
   if (notes.length === 0) return null
   return (
-    <ul aria-label="Sources that did not answer" className="space-y-1 rounded-md border border-border px-3 py-2">
-      {notes.map((n) => (
-        <li key={n} className="text-xs text-ge-attention">
-          {n}
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-1 rounded-md border border-border px-3 py-2">
+      <ul aria-label="Sources that did not answer in full" className="space-y-1">
+        {notes.map((n) => (
+          <li key={n} className="text-xs text-ge-attention">
+            {n}
+          </li>
+        ))}
+      </ul>
+      <AskAgain data={data} />
+    </div>
   )
 }
 

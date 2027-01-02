@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { delayText, planText, possibleSwaps, possibleSwapsInBurn, spanText, swapSpan, worthText } from './swaps'
+import { categoryOptions, delayText, planText, possibleSwaps, possibleSwapsInBurn, spanText, spendingPlanText, swapSpan, worthText } from './swaps'
 
 // Invented figures throughout.
 describe('the sum in doubt', () => {
@@ -67,5 +67,22 @@ describe('what confirming changes', () => {
   })
   it('promises no change where there is none', () => {
     expect(plan('30000', '150', true)).toMatch(/out of spending already/)
+  })
+})
+
+describe('recording it as spending', () => {
+  const spend = { kind: 'EXPENSE_KIND_SPEND' as const, categoryId: 'c' }
+  const lost = (value?: string) => ({ outflow: { eventId: 'out', value }, arrivalLost: true })
+
+  it('adds to spending only what was out of it', () => {
+    expect(spendingPlanText(spend, { outflow: { eventId: 'out', value: '30000' } }, 2, 'Food')).toMatch(/keeps it/)
+    expect(spendingPlanText(spend, lost('30000'), 2, 'Food')).toMatch(/will rise by \$300\.00\.$/)
+    expect(spendingPlanText(spend, lost(), 2, 'Food')).toMatch(/may rise by a sum not known here\.$/)
+  })
+
+  it('names a category by its place, and keeps one whose parent did not come', () => {
+    expect(categoryOptions([{ id: 'b', name: 'Bus', parentId: 't' }, { id: 't', name: 'Transport' }, { id: 'x', name: 'Left', parentId: 'gone' }])).toEqual([
+      { id: 't', label: 'Transport' }, { id: 'b', label: 'Transport: Bus' }, { id: 'x', label: 'Left' },
+    ])
   })
 })

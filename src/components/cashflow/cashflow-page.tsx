@@ -61,6 +61,7 @@ export function CashflowPage() {
   // Only an owner can say that money is their own, whatever a guest may edit.
   const ownSwaps = !DEMO_MODE && incoming.loaded && !foreign
   const swaps = useSwapCandidates(period, ownSwaps)
+  const swapsSpan = swapSpan(period, new Date())
   // An instance that does not search has an empty list, which says nothing.
   const swapsListed = ownSwaps && (swaps.data === undefined || Boolean(swaps.data?.searchEnabled))
   const inSpending = outgoing.data && possibleSwaps(outgoing.data.possibleSwaps, outgoing.data.valueDecimals)
@@ -138,8 +139,12 @@ export function CashflowPage() {
           />
           {swapsListed && (
             <SwapsSection
-              span={spanText(swapSpan(period, new Date()))}
+              // What was said of a pair holds for the list it was in.
+              key={spanText(swapsSpan)}
+              span={swapsSpan}
               data={swaps.data ?? undefined}
+              rereading={swaps.isFetching}
+              onReread={() => void swaps.refetch()}
               counted={Boolean(inSpending || runway.data?.burn?.possibleSwaps?.events)}
               othersCounted={incoming.portfolios.some((p) => isShared(p) && inRunway(p))}
               error={swaps.error?.message}

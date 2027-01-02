@@ -53,7 +53,8 @@ export function PlannedWriteDialog({
   const settled = plan && !plan.isFetching && !plan.error ? plan.data : undefined
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+      {/* A name is any length and may have no spaces. */}
+      <DialogContent className="[overflow-wrap:anywhere]" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

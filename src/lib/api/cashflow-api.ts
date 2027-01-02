@@ -1,10 +1,13 @@
 // Cash flow reports of PortfolioService: /eye.v1.PortfolioService/<Method>.
 import { apiClient } from './client'
 import type {
+  ClassifyOutflowsResponse,
   ConfirmSwapResponse,
+  ExpenseCategory,
   GetIncomeReportResponse,
   GetSpendingReportResponse,
   ListSwapCandidatesResponse,
+  OutflowClassificationResult,
 } from './backend-types'
 import { nullIfOnlyByPortfolio } from '@/lib/portfolios/access'
 
@@ -57,4 +60,32 @@ export async function confirmSwap(input: {
   dryRun: boolean
 }): Promise<ConfirmSwapResponse> {
   return apiClient.post<ConfirmSwapResponse>(RPC('ConfirmSwap'), { ...input, quoteAssetId: 'usd' })
+}
+
+// The shared categories and the caller's own.
+export async function listExpenseCategories(): Promise<ExpenseCategory[]> {
+  const res = await apiClient.post<{ categories?: ExpenseCategory[] }>(RPC('ListExpenseCategories'), {})
+  return res.categories ?? []
+}
+
+export interface SpendingPlan extends OutflowClassificationResult {
+  warnings: string[]
+}
+
+// Records that an outflow was spending, or plans to. The backend refuses an item
+// inside an answer that is itself a success, so a refusal is made an error here.
+export async function classifyAsSpending(input: {
+  eventId: string
+  categoryId: string
+  dryRun: boolean
+}): Promise<SpendingPlan> {
+  const { eventId, categoryId, dryRun } = input
+  const res = await apiClient.post<ClassifyOutflowsResponse>(RPC('ClassifyOutflows'), {
+    classifications: [{ eventId, kind: 'EXPENSE_KIND_SPEND', categoryId }],
+    dryRun,
+  })
+  const item = res.items?.[0]
+  if (!item) throw new Error('the backend did not say what became of the outflow')
+  if (item.error) throw new Error(item.error)
+  return { ...item, warnings: res.warnings ?? [] }
 }

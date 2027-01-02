@@ -8,6 +8,7 @@ import type { GetUpcomingPayoutsResponse, PayoutPaper, UpcomingPayout } from '@/
 import { DEMO_MODE } from '@/lib/config/data-source'
 import {
   amountText,
+  codeBehindName,
   commonTax,
   countingNotes,
   dateWarning,
@@ -225,7 +226,7 @@ function PayoutRow({
           {kindText(payout)}
           {isUnconfirmed(payout) && <Mark title="The source does not say it is declared: the amount and the dates may change.">not confirmed</Mark>}
           {isCancelled(payout) && <Mark title="The source says this dividend will not be paid.">cancelled</Mark>}
-          {paper?.symbol && paper.name && ` · ${paper.name}`}
+          {paper?.symbol && paper.name?.trim() && ` · ${codeBehindName(paper) ?? paper.name}`}
           {warning && <span className="text-foreground">{` · ${warning}`}</span>}
         </p>
         {known && taxText(payout) !== commonTax && <p className="shrink-0 text-right">{taxText(payout)}</p>}
@@ -278,12 +279,17 @@ function Offers({ data, papers }: { data: GetUpcomingPayoutsResponse; papers: Pa
     <Fold summary={`Bond offers, not payouts: ${days.length}, first on ${days[0].date}`}>
       <p>A bond may end early on such a day. No money is paid by the offer alone.</p>
       <ul className="space-y-0.5">
-        {days.map(({ assetId, date, codes }) => (
-          <li key={`${date} ${assetId}`} className="break-words">
-            <span className="whitespace-nowrap tabular-nums">{date}</span> <PaperLink assetId={assetId} paper={papers.get(assetId)} />
-            {codes.length > 0 && ` · type ${codes.join(' and ')} at the source`}
-          </li>
-        ))}
+        {days.map(({ assetId, date, codes }) => {
+          const paper = papers.get(assetId)
+          const code = codeBehindName(paper)
+          return (
+            <li key={`${date} ${assetId}`} className="break-words">
+              <span className="whitespace-nowrap tabular-nums">{date}</span> <PaperLink assetId={assetId} paper={paper} />
+              {code && ` (${code})`}
+              {codes.length > 0 && ` · type ${codes.join(' and ')} at the source`}
+            </li>
+          )
+        })}
       </ul>
     </Fold>
   )

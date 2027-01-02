@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { RunwayCard } from '@/components/dashboard/widgets/runway-widget'
 import { Button } from '@/components/ui/button'
@@ -9,14 +9,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { BudgetBar } from '@/components/portfolio/budget-bar'
 import { LostMarks } from '@/components/access/lost-marks'
 import { useBurn } from '@/hooks/use-burn'
-import { useIncome, useSpending } from '@/hooks/use-cashflow'
+import { useIncome, useSpending, useSwapCandidates } from '@/hooks/use-cashflow'
 import { useRunway } from '@/hooks/use-runway'
 import { calendarPeriod, customPeriod, type Period, type PeriodUnit } from '@/lib/cashflow/period'
+import { SWAPS_ID, possibleSwaps, spanText, swapSpan } from '@/lib/cashflow/swaps'
 import { income, spending, spendingDoubts, spendingGaps, transferLines, unreadIncome } from '@/lib/cashflow/view'
 import { inRunway, isShared, portfolioRefusal, sharedBy } from '@/lib/portfolios/access'
 import { DEMO_MODE } from '@/lib/config/data-source'
 import { IncomeSection, IncomeTile } from './income'
 import { SpendingSection, SpendingTile } from './spending'
+import { SwapsSection } from './swaps'
 
 const ALL = 'all'
 const UNITS: { value: PeriodUnit; label: string }[] = [
@@ -55,6 +57,17 @@ export function CashflowPage() {
   // The health of accounts is their owner's to see.
   const unread =
     !foreign && incoming.health && unreadIncome(portfolioId, incoming.portfolios, incoming.accounts, incoming.health)
+
+  // Only an owner can say that money is their own, whatever a guest may edit.
+  const ownSwaps = !DEMO_MODE && incoming.loaded && !foreign
+  const swaps = useSwapCandidates(period, ownSwaps)
+  // An instance that does not search has an empty list, which says nothing.
+  const swapsListed = ownSwaps && (swaps.data === undefined || Boolean(swaps.data?.searchEnabled))
+  const inSpending = outgoing.data && possibleSwaps(outgoing.data.possibleSwaps, outgoing.data.valueDecimals)
+  useScrollToSwaps(
+    Boolean((earned || incoming.error) && (spent || outgoing.error) && (swaps.data !== undefined || swaps.error)) &&
+      !runway.isLoading
+  )
 
   return (
     <div className="space-y-6">
@@ -97,7 +110,7 @@ export function CashflowPage() {
         <div className="min-w-0 space-y-6">
           <div className="grid gap-4 sm:grid-cols-2">
             <IncomeTile period={period.label} data={earned} unread={unread ? unread.length : undefined} error={refusal(incoming.error, portfolioId)} />
-            <SpendingTile period={period.label} data={spent} error={refusal(outgoing.error, spendingOf)} />
+            <SpendingTile period={period.label} data={spent} swaps={inSpending} swapsListed={swapsListed} error={refusal(outgoing.error, spendingOf)} />
           </div>
           <IncomeSection
             period={period.label}
@@ -123,10 +136,19 @@ export function CashflowPage() {
             unreadKnown={burn !== undefined}
             error={refusal(outgoing.error, spendingOf)}
           />
+          {swapsListed && (
+            <SwapsSection
+              span={spanText(swapSpan(period, new Date()))}
+              data={swaps.data ?? undefined}
+              counted={Boolean(inSpending || runway.data?.burn?.possibleSwaps?.events)}
+              othersCounted={incoming.portfolios.some((p) => isShared(p) && inRunway(p))}
+              error={swaps.error?.message}
+            />
+          )}
         </div>
         {/* The card fills its parent; without one of its own it would run down the whole column. */}
         <div>
-          <RunwayCard title="Runway" data={runway.data} loading={runway.isLoading} error={runway.error?.message} />
+          <RunwayCard title="Runway" data={runway.data} loading={runway.isLoading} error={runway.error?.message} swapsListed={swapsListed} />
         </div>
       </div>
     </div>
@@ -135,6 +157,16 @@ export function CashflowPage() {
 
 const refusal = (error: Error | null | undefined, portfolioId: string | undefined) =>
   error ? (portfolioId ? portfolioRefusal(error) : error.message) : undefined
+
+/** A link from another page lands before the list is there, and what is above it still grows. Once is enough. */
+function useScrollToSwaps(settled: boolean) {
+  const done = useRef(false)
+  useEffect(() => {
+    if (!settled || done.current) return
+    done.current = true
+    if (window.location.hash === `#${SWAPS_ID}`) document.getElementById(SWAPS_ID)?.scrollIntoView()
+  }, [settled])
+}
 
 function PeriodPicker({ period, onChange }: { period: Period; onChange: (p: Period) => void }) {
   const [unit, setUnit] = useState<PeriodUnit>('year')

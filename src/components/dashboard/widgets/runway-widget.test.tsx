@@ -305,3 +305,16 @@ describe('the demo data', () => {
     expect(d.withinBudgets?.months?.months).toBe(months(liquid, Number(d.withinBudgets?.monthlyValue) - income))
   })
 })
+
+describe('spending that may be swaps', () => {
+  it('is one line beside the burn, leading to the list', () => {
+    show({ burn: { ...base.burn, possibleSwaps: { events: 2, value: '60000' }, observedPossibleSwapValue: '12000' } })
+    expect(part('burn')).toHaveTextContent('$120.00 of it may be swaps. See the list')
+    expect(screen.getByRole('link', { name: 'See the list' })).toHaveAttribute('href', '/cashflow#possible-swaps')
+  })
+
+  it('is not mentioned when there is none', () => {
+    show({ burn: { ...base.burn, possibleSwaps: { value: '0' }, observedPossibleSwapValue: '0' } })
+    expect(part('burn')).not.toHaveTextContent('swap')
+  })
+})

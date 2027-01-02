@@ -98,7 +98,8 @@ src/
 - **Shared portfolios** — let another person view or edit a portfolio by a one-time
   code; each person marks what counts in their own total and runway
 - **Cash flow** (`/cashflow`) — income by month with gross, tax and net, spending by
-  month, runway; every sum says what it leaves out
+  month, runway; every sum says what it leaves out, and swaps across chains counted as
+  spending can be confirmed as your own
 - **Accounts** (`/accounts`) — wallets, exchanges, manual accounts, provider
   credentials (write-only secrets, admin-only system scopes), Sync
 - **Assets** (`/assets`) — catalog with scam-filter verdict badges and a

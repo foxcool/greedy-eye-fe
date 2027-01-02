@@ -1,95 +1,11 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { AssetPicker, assetIdentity, assetLabel } from '@/components/asset/asset-picker'
+import { PlannedWriteDialog } from '@/components/planned-write-dialog'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { useLinkAsset, usePlanLink, usePlanUnlink, useUnlinkAsset } from '@/hooks/use-assets'
 import type { Asset, LinkedAsset } from '@/lib/api/backend-types'
-
-interface PlanState {
-  data?: { changed: boolean }
-  error: Error | null
-  isFetching: boolean
-}
-
-/**
- * The frame both writes share: the backend's plan first, a commit button that
- * works only beside a settled plan with something to write, and refusals in the
- * backend's own words. Mounted only while open, so nothing outlives a closing.
- */
-function PlannedWriteDialog({
-  title,
-  description,
-  children,
-  plan,
-  planText,
-  unchangedText,
-  write,
-  verb,
-  onCommit,
-  onClose,
-}: {
-  title: string
-  description: string
-  children?: ReactNode
-  /** Absent until there is something to plan. */
-  plan?: PlanState
-  planText: ReactNode
-  unchangedText: string
-  write: { error: Error | null; isPending: boolean }
-  verb: { idle: string; pending: string; failed: string }
-  onCommit: () => void
-  onClose: () => void
-}) {
-  // A refetch keeps the previous plan around; only a settled one may be confirmed.
-  const settled = plan && !plan.isFetching && !plan.error ? plan.data : undefined
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-
-        {children}
-
-        {plan?.isFetching && <p className="text-sm text-muted-foreground">Planning…</p>}
-        {plan && !plan.isFetching && plan.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {verb.failed}: {plan.error.message}
-          </p>
-        )}
-        {settled && (
-          <div role="group" aria-label="Plan" className="text-sm">
-            {settled.changed ? planText : unchangedText}
-          </div>
-        )}
-        {write.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {verb.failed}: {write.error.message}
-          </p>
-        )}
-
-        <DialogFooter>
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="button" disabled={!settled?.changed || write.isPending} onClick={onCommit}>
-            {write.isPending ? verb.pending : verb.idle}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
 
 /** Links this asset, as a member, to the canonical asset the admin picks. */
 export function LinkAssetDialog({ asset, onClose }: { asset: Asset; onClose: () => void }) {

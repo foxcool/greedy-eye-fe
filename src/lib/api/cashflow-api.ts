@@ -1,6 +1,11 @@
 // Cash flow reports of PortfolioService: /eye.v1.PortfolioService/<Method>.
 import { apiClient } from './client'
-import type { GetIncomeReportResponse, GetSpendingReportResponse } from './backend-types'
+import type {
+  ConfirmSwapResponse,
+  GetIncomeReportResponse,
+  GetSpendingReportResponse,
+  ListSwapCandidatesResponse,
+} from './backend-types'
 import { nullIfOnlyByPortfolio } from '@/lib/portfolios/access'
 
 const RPC = (method: string) => `/eye.v1.PortfolioService/${method}`
@@ -36,4 +41,20 @@ export async function getSpendingReport(
     quoteAssetId,
     ...(portfolioId ? { portfolioId } : {}),
   })
+}
+
+// Outflows of the caller's own accounts that may have come back on another chain.
+export async function listSwapCandidates(from: string, to: string): Promise<ListSwapCandidatesResponse> {
+  return apiClient.post<ListSwapCandidatesResponse>(RPC('ListSwapCandidates'), { from, to, quoteAssetId: 'usd' })
+}
+
+// Records that an outflow came back as the arrival. Like mergeAssets it always
+// says whether it plans or writes. Worth is compared in the currency the
+// candidates were listed in.
+export async function confirmSwap(input: {
+  outflowEventId: string
+  arrivalEventId: string
+  dryRun: boolean
+}): Promise<ConfirmSwapResponse> {
+  return apiClient.post<ConfirmSwapResponse>(RPC('ConfirmSwap'), { ...input, quoteAssetId: 'usd' })
 }

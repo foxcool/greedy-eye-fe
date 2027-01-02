@@ -109,6 +109,16 @@ export interface TransfersToOthers {
   unvaluedEvents?: number
 }
 
+// Spending that may not be: outflows after which something of about the same worth
+// came to the owner on another chain. It is in the sums it stands beside. Absent
+// when nobody looked, which is not the same as none.
+export interface PossibleSwaps {
+  events?: number
+  value?: string
+  // Of events, those with no value.
+  unvaluedEvents?: number
+}
+
 export interface Holding {
   id: string
   // int64 serialized as string in JSON
@@ -628,6 +638,9 @@ export interface GetBurnResponse {
   observedParValue?: string
   observedParEvents?: number
   transfersToOthers?: TransfersToOthers
+  // Of the six months read, and the part of the observed average resting on it.
+  possibleSwaps?: PossibleSwaps
+  observedPossibleSwapValue?: string
 }
 
 // How long the caller's liquid money lasts. Values are raw integer strings
@@ -1034,6 +1047,7 @@ export interface GetSpendingReportResponse {
   warnings?: string[]
   parEvents?: number
   parValue?: string
+  possibleSwaps?: PossibleSwaps
   transfersToOthers?: TransfersToOthers
   // Outflows of the period known to be in no value here; the undated among them may
   // be of any period.
@@ -1043,6 +1057,59 @@ export interface GetSpendingReportResponse {
   // missing though its accounts are read. Absent from older backends.
   unread?: UnreadSpending[]
   gaps?: string[]
+}
+
+// --- Possible swaps (ListSwapCandidates, ConfirmSwap) ---
+// Values are raw integer strings scaled by the answer's valueDecimals.
+
+// One ledger event of a swap.
+export interface SwapSide {
+  eventId: string
+  accountId?: string
+  accountName?: string
+  chain?: string
+  executedAt?: string
+  counterparty?: string
+  amounts?: { assetId?: string; symbol?: string; amount?: string; decimals?: number }[]
+  // Absent when a movement has no price near the date.
+  value?: string
+}
+
+export interface SwapArrival {
+  arrival: SwapSide
+  // int64, so a string in JSON.
+  secondsAfter?: string
+  // The likeliest one.
+  suggested?: boolean
+  // Value sent less value that came; negative when more came.
+  lossValue?: string
+}
+
+export interface SwapCandidate {
+  outflow: SwapSide
+  // Soonest first.
+  arrivals?: SwapArrival[]
+  // Confirmed before, and the arrival is gone from the ledger. Not spending.
+  arrivalLost?: boolean
+}
+
+export interface ListSwapCandidatesResponse {
+  // Oldest first.
+  candidates?: SwapCandidate[]
+  // Absent when the search is switched off: an empty list then says nothing.
+  searchEnabled?: boolean
+  valueDecimals?: number
+  warnings?: string[]
+}
+
+export interface ConfirmSwapResponse {
+  dryRun?: boolean
+  // The outflow with the named arrival alone.
+  swap?: SwapCandidate
+  // This arrival was confirmed for the outflow already.
+  unchanged?: boolean
+  valueDecimals?: number
+  warnings?: string[]
 }
 
 // --- Upcoming payouts (GetUpcomingPayouts) ---

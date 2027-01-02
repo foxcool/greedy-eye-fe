@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import type { AccountHealth, AccountHealthResponse, HealthReason, HealthState } from '@/lib/api/backend-types'
+import type { AccountHealth, AccountHealthResponse, HealthReason, HealthState, SourceHealth } from '@/lib/api/backend-types'
 
 // The state is the server's verdict; this only decides how it looks. Healthy is
 // the quiet default, so only a problem gets colour.
@@ -61,9 +61,14 @@ export function HealthCell({ health }: { health?: AccountHealth }) {
   )
 }
 
+// Nobody needed the source, as the exchange of shares where only crypto is held:
+// not a fault, and it would stand there forever.
+const isNotAsked = (s: SourceHealth) =>
+  s.state === 'HEALTH_STATE_UNKNOWN' && Boolean(s.reasons?.some((r) => r.kind === 'HEALTH_REASON_KIND_NOT_ASKED'))
+
 // HealthNotice sits above the list and says what the rows cannot: that health
 // could not be read at all, that price sources cannot be judged here, or which
-// price sources — shared ones included — are not working.
+// price sources — shared ones included — are not working or have not answered.
 export function HealthNotice({ data, failed }: { data?: AccountHealthResponse; failed: boolean }) {
   if (failed) {
     return (
@@ -74,8 +79,9 @@ export function HealthNotice({ data, failed }: { data?: AccountHealthResponse; f
   }
   if (!data) return null
 
+  const sources = data.sources ?? []
   const state = data.sourcesState ?? 'HEALTH_STATE_UNKNOWN'
-  if (state === 'HEALTH_STATE_UNKNOWN' || state === 'HEALTH_STATE_UNSPECIFIED') {
+  if (sources.length === 0 && (state === 'HEALTH_STATE_UNKNOWN' || state === 'HEALTH_STATE_UNSPECIFIED')) {
     return (
       <p role="status" className="text-sm text-muted-foreground">
         Price source health is unknown on this instance.
@@ -83,7 +89,15 @@ export function HealthNotice({ data, failed }: { data?: AccountHealthResponse; f
     )
   }
 
-  const unwell = (data.sources ?? []).filter((s) => s.state !== 'HEALTH_STATE_OK')
+  if (sources.length > 0 && sources.every(isNotAsked)) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        No price source has been asked for anything lately, so whether they work is not known.
+      </p>
+    )
+  }
+
+  const unwell = sources.filter((s) => s.state !== 'HEALTH_STATE_OK' && !isNotAsked(s))
   if (unwell.length === 0) return null
   return (
     <div role="status" className="rounded-lg border border-border p-3 text-sm">

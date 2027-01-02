@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { HealthCell, HealthNotice } from './account-health'
-import type { AccountHealth, AccountHealthResponse } from '@/lib/api/backend-types'
+import type { AccountHealth, AccountHealthResponse, SourceHealth } from '@/lib/api/backend-types'
 
 const degraded: AccountHealth = {
   accountId: 'dot',
@@ -96,6 +96,55 @@ describe('HealthNotice', () => {
     expect(notice).toHaveTextContent('Price source coingecko: unusable')
     expect(notice).toHaveTextContent('plan spent — next try')
     expect(notice).not.toHaveTextContent('moex')
+  })
+
+  const notAsked = (provider: string): SourceHealth => ({
+    provider,
+    state: 'HEALTH_STATE_UNKNOWN',
+    reasons: [{ kind: 'HEALTH_REASON_KIND_NOT_ASKED', message: `nothing has been asked of ${provider}` }],
+  })
+
+  it('names a source that has not answered, and not one nobody asked', () => {
+    const silent: SourceHealth = {
+      provider: 'binance',
+      state: 'HEALTH_STATE_UNKNOWN',
+      reasons: [{ kind: 'HEALTH_REASON_KIND_NO_RECENT_ANSWER', message: 'binance was asked and has answered nothing' }],
+    }
+    render(<HealthNotice failed={false} data={{ sourcesState: 'HEALTH_STATE_UNKNOWN', sources: [silent, notAsked('moex')] }} />)
+    const notice = screen.getByRole('status')
+    expect(notice).toHaveTextContent('Price source binance: unknown')
+    expect(notice).toHaveTextContent('has answered nothing')
+    expect(notice).not.toHaveTextContent('moex')
+    expect(notice).not.toHaveTextContent('unknown on this instance')
+  })
+
+  it('stays out of the way when the only sources not known are ones nobody asked', () => {
+    const { container } = render(
+      <HealthNotice failed={false} data={{
+        sourcesState: 'HEALTH_STATE_OK',
+        sources: [{ provider: 'coingecko', state: 'HEALTH_STATE_OK' }, notAsked('moex'), notAsked('cbr')],
+      }} />
+    )
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('shows a fault even of a source nobody asked lately', () => {
+    const faulty: SourceHealth = { ...notAsked('moex'), state: 'HEALTH_STATE_UNUSABLE' }
+    render(<HealthNotice failed={false} data={{ sourcesState: 'HEALTH_STATE_UNUSABLE', sources: [faulty, notAsked('cbr')] }} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Price source moex: unusable')
+    expect(screen.getByRole('status')).not.toHaveTextContent('cbr')
+  })
+
+  it('says in one quiet line that nobody asked any source', () => {
+    render(<HealthNotice failed={false} data={{ sourcesState: 'HEALTH_STATE_UNKNOWN', sources: [notAsked('moex'), notAsked('cbr')] }} />)
+    expect(screen.getByRole('status')).toHaveTextContent(/^No price source has been asked for anything lately/)
+  })
+
+  it('shows an unknown source whose reason this version does not know', () => {
+    const source: SourceHealth = { provider: 'fred', state: 'HEALTH_STATE_UNKNOWN', reasons: [{ kind: '99', message: 'something new' }] }
+    render(<HealthNotice failed={false} data={{ sourcesState: 'HEALTH_STATE_OK', sources: [source, { ...source, provider: 'cbr', reasons: undefined }] }} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Price source fred: unknownsomething new')
+    expect(screen.getByRole('status')).toHaveTextContent('Price source cbr: unknown')
   })
 
   it('stays out of the way when every source works', () => {

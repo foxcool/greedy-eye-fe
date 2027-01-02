@@ -3,7 +3,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { HeatmapResult } from '@/hooks/use-heatmap'
 import type { Asset, YieldRate } from '@/lib/api/backend-types'
 import { formatCurrency } from '@/lib/mocks/portfolio-utils'
-import { cannotMatch, myYields, riskFreeRate, staleNotes, type MyAsset } from '@/lib/yields/mine'
+import { cannotMatch, missingPools, myYields, riskFreeRate, staleNotes, type MyAsset } from '@/lib/yields/mine'
 import { emptyKindReason, percent, usd, type YieldsData } from '@/lib/yields/view'
 import { Marks, StaleNotes } from './parts'
 
@@ -29,7 +29,7 @@ export function MyAssets({ data, map, catalogue }: MyAssetsProps) {
         </span>
         . Assets by amount, pools largest first. An observation, not advice.
       </p>
-      <StaleNotes notes={staleNotes(data, map).map((n) => n.why)} />
+      <StaleNotes notes={[...staleNotes(data, map).map((n) => n.why), ...missingPools(data)]} />
       <Body data={data} map={map} catalogue={catalogue} />
     </div>
   )

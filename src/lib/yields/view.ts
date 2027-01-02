@@ -86,6 +86,7 @@ export function mergeYields(parts: YieldsPart[]): YieldsData {
   const sources = new Map<string, YieldSource>()
   for (const s of parts.flatMap((p) => p.data?.sources ?? [])) {
     const seen = sources.get(s.source)
+    const unreadKinds = [...new Set([...(seen?.unreadKinds ?? []), ...(s.unreadKinds ?? [])])]
     // One publisher can stand behind several parts; it is unavailable only when
     // no part got anything from it.
     sources.set(
@@ -94,6 +95,7 @@ export function mergeYields(parts: YieldsPart[]): YieldsData {
         ? {
             ...(seen.available ? seen : s),
             refreshFailed: Boolean(seen.refreshFailed || s.refreshFailed),
+            ...(unreadKinds.length > 0 && { unreadKinds }),
           }
         : s
     )
@@ -252,14 +254,36 @@ export function emptyKindReason(kind: YieldKind, data: YieldsData): string {
   if (data.pending.includes(kind)) return 'Loading…'
   const failed = data.failed[kind]
   if (failed) return `Unavailable: ${failed}`
-  const down = data.sources.filter((s) => !s.available && KINDS[kind]?.sources.includes(s.source))
+  const own = data.sources.filter((s) => KINDS[kind]?.sources.includes(s.source))
+  const partly = own.filter((s) => s.unreadKinds?.includes(kind))
+  const reading = own.filter((s) => isStillRead(s) && (!s.available || partly.includes(s)))
+  if (reading.length > 0) return `Still being read: ${reading.map((s) => sourceLabel(s.source)).join(', ')}`
+  const down = own.filter((s) => !s.available)
   if (down.length > 0) return `Unavailable: ${down.map(sourceProblem).join('; ')}`
+  if (partly.length > 0) return partly.map(partNote).join(' ')
   if (isPoolKind(kind) && data.minSizeUsd) return `No pools of ${usd(data.minSizeUsd)} or more are listed`
   return 'None listed'
 }
 
+/** The server goes on reading it, so a later answer has more. Never so of the pools: their next read is minutes away. */
+export const isStillRead = (s: YieldSource) => s.source !== 'defillama' && Boolean(s.unreadKinds?.length)
+
 export const sourceProblem = (s: YieldSource) =>
-  `${sourceLabel(s.source)}: ${s.unavailableReason ?? 'no reason given'}`
+  `${sourceLabel(s.source)}: ${isStillRead(s) ? 'still being read' : (s.unavailableReason ?? 'no reason given')}`
+
+/** What of a source is not read in full, or undefined when nothing says so. */
+export function partNote(s: YieldSource): string | undefined {
+  if (!s.unreadKinds?.length) return undefined
+  const [name, kinds] = [sourceLabel(s.source), s.unreadKinds.map(kindLabel).join(', ')]
+  if (isStillRead(s)) {
+    return s.available
+      ? `${name} is still being read. Not complete yet: ${kinds}.`
+      : `${name} is still being read: nothing of it is shown yet.`
+  }
+  return s.available
+    ? `${name} was not read in full. ${kinds}: only pools recorded here in the last seven days are listed.`
+    : undefined
+}
 
 /** A source that did not answer the latest request, while its earlier answer is shown. */
 export const silentSource = (s: YieldSource) =>
@@ -316,6 +340,8 @@ function noPremiumReason(r: YieldRate, { rates, sources }: Pick<YieldsData, 'rat
   }
   const down = sources.filter((s) => needed.includes(s.source) && !s.available)
   if (down.length > 0) return `risk-free rate not read. ${down.map(sourceProblem).join('; ')}`
+  const reading = sources.filter((s) => needed.includes(s.source) && isStillRead(s))
+  if (reading.length > 0) return `not given. ${reading.map(sourceProblem).join('; ')}`
   return 'not given, and the answer does not say why'
 }
 

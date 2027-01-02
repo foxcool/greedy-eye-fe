@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { OutflowMeasure, YieldAlertCheck, YieldAlertEnd, YieldRate } from '@/lib/api/backend-types'
+import type {
+  GetYieldRatesResponse,
+  OutflowMeasure,
+  YieldAlertCheck,
+  YieldAlertEnd,
+  YieldKind,
+  YieldRate,
+  YieldSource,
+} from '@/lib/api/backend-types'
 import {
   alertSummary,
   alertText,
@@ -7,6 +15,7 @@ import {
   emptyKindReason,
   endReason,
   mergeYields,
+  partNote,
   percent,
   poolCheckLines,
   premiumText,
@@ -78,6 +87,18 @@ describe('mergeYields', () => {
       { kinds: ['YIELD_KIND_OFZ'], data: { sources: [{ source: 'fred', available: true }] } },
     ])
     expect(sources).toEqual([{ source: 'fred', available: true, refreshFailed: true }])
+  })
+
+  it('keeps the kinds any part has not read in full', () => {
+    const fred = (unreadKinds?: YieldKind[], available = true) => ({ sources: [{ source: 'fred', available, unreadKinds }] })
+    const merged = (...answers: GetYieldRatesResponse[]) =>
+      mergeYields(answers.map((data) => ({ kinds: ['YIELD_KIND_US_TREASURY'], data }))).sources[0]
+    const unread: YieldKind[] = ['YIELD_KIND_US_TREASURY']
+    expect(merged(fred(unread), fred())).toMatchObject({ available: true, unreadKinds: unread })
+    expect(merged(fred(), fred(unread))).toMatchObject({ available: true, unreadKinds: unread })
+    expect(merged(fred(), fred(unread, false))).toMatchObject({ available: true, unreadKinds: unread })
+    expect(merged(fred(unread), fred(unread)).unreadKinds).toEqual(unread)
+    expect(merged(fred(), fred()).unreadKinds).toBeUndefined()
   })
 
   // Backend v0.36.0 knows pools only. It drops a kind it does not know from the
@@ -226,5 +247,41 @@ describe('alerts', () => {
     const alert = { id: 'x', kind: 'YIELD_ALERT_KIND_RATE_JUMP', startedOn: '2026-06-10', lastCheckedOn: '2026-06-12' } as const
     expect(alertText(alert, checkedOn).detail).toContain('Last measured on 2026-06-12.')
     expect(alertText(alert, '2026-06-12').detail).not.toContain('Last measured')
+  })
+})
+
+describe('a source not read in full', () => {
+  it('is named beside a premium that is not given', () => {
+    const rate: YieldRate = { id: 'p', kind: 'YIELD_KIND_STABLECOIN', currency: 'USD', rate: '5' }
+    const fred: YieldSource = { source: 'fred', available: true, unreadKinds: ['YIELD_KIND_US_TREASURY'] }
+    expect(premiumText(rate, { rates: [], sources: [fred] }).detail).toBe('not given. FRED: still being read')
+  })
+
+  const staking: YieldKind[] = ['YIELD_KIND_LIQUID_STAKING']
+  const withSources = (...sources: YieldSource[]) => ({ ...mergeYields([]), sources, minSizeUsd: '50000000' })
+
+  it('is told from one that failed, and speaks of recorded pools only for the pools', () => {
+    expect(partNote({ source: 'defillama', available: true, unreadKinds: staking })).toBe(
+      'DefiLlama was not read in full. Liquid staking: only pools recorded here in the last seven days are listed.'
+    )
+    expect(partNote({ source: 'moex', available: true, unreadKinds: ['YIELD_KIND_OFZ', 'YIELD_KIND_CORPORATE_BOND'] })).toBe(
+      'Moscow Exchange is still being read. Not complete yet: OFZ, Russian corporate bonds.'
+    )
+    expect(partNote({ source: 'fred', unreadKinds: ['YIELD_KIND_US_TREASURY'] })).toBe(
+      'FRED is still being read: nothing of it is shown yet.'
+    )
+    expect(partNote({ source: 'fred', unavailableReason: 'down' })).toBeUndefined()
+    expect(partNote({ source: 'fred', available: true, unreadKinds: [] })).toBeUndefined()
+  })
+
+  it('is the reason a kind has no rates, and not that none are listed', () => {
+    const cbr: YieldSource = { source: 'cbr', available: true, unreadKinds: ['YIELD_KIND_MONEY_MARKET'] }
+    expect(emptyKindReason('YIELD_KIND_MONEY_MARKET', withSources(cbr))).toBe('Still being read: Bank of Russia')
+    expect(emptyKindReason('YIELD_KIND_MONEY_MARKET', withSources({ ...cbr, available: false, unavailableReason: 'not read yet' }))).toBe(
+      'Still being read: Bank of Russia'
+    )
+    const pools: YieldSource = { source: 'defillama', available: true, unreadKinds: staking }
+    expect(emptyKindReason('YIELD_KIND_LIQUID_STAKING', withSources(pools))).toMatch(/^DefiLlama was not read in full/)
+    expect(emptyKindReason('YIELD_KIND_STABLECOIN', withSources(pools))).toBe('No pools of $50M or more are listed')
   })
 })

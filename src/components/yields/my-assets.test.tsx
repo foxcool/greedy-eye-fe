@@ -50,6 +50,20 @@ describe('MyAssets', () => {
     expect(screen.getByText('4.45%')).toBeInTheDocument()
   })
 
+  it('says that pools are missing when their source was not read in full, on the page and in the widget', () => {
+    const props = {
+      map: mapOf(leaf('eth', 300)),
+      data: data([], [plain('eth')], { sources: [{ source: 'defillama', available: true, unreadKinds: ['YIELD_KIND_LIQUID_STAKING'] }] }),
+    }
+    const note = /^DefiLlama was not read in full. Liquid staking/
+    const { unmount } = render(<MyAssets {...props} />)
+    expect(screen.getByText(note)).toBeInTheDocument()
+    unmount()
+    render(<YieldsCard title="Yields" {...props} alerts={{ data: {} }} />)
+    expect(screen.getByText(note)).toBeInTheDocument()
+    expect(screen.queryByText(/could not be refreshed/)).toBeNull()
+  })
+
   it('matches nothing to a counterfeit with the ticker of a real coin', () => {
     render(<MyAssets map={mapOf(leaf('fake', 900, { label: 'USDT' }))} data={data([pool('p', 'usdt', 900, '4')], [plain('usdt')])} />)
     expect(screen.queryByRole('table')).toBeNull()

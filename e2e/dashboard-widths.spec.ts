@@ -243,3 +243,75 @@ test('the payouts widget works on a phone, by keyboard, in both themes', async (
     await expect(page).toHaveURL(/\/app\/assets\/demo-s1$/)
   }
 })
+
+// Screen and card widths. 768 and 820 are tablets, where the menu and the second
+// column make the card narrower than on a phone.
+const PAYOUT_CARDS = [[768, 220], [820, 246], [312, 280], [375, 343], [395, 363], [1024], [1440]]
+
+for (const size of ['s', 'm']) {
+  test(`the payouts widget of size ${size} keeps amounts, dates and paper codes whole`, async ({ page, backend }) => {
+    test.setTimeout(120_000)
+    answer(backend, size)
+    backend.answers.GetUpcomingPayouts = (body: Record<string, unknown>) => bondPayouts(Number(body.days))
+    await page.goto('')
+    const card = page.locator('main .grid > div > div > *').nth(TYPES.indexOf('payouts'))
+    await expect(card.getByText('123,456.78 RUB').first()).toBeVisible({ timeout: 60_000 })
+    await card.getByRole('button', { name: /^Show/ }).click()
+    for (const summary of await card.locator('summary').all()) await summary.click()
+
+    for (const [width, cardWidth] of PAYOUT_CARDS) {
+      await page.setViewportSize({ width, height: 1200 })
+      await page.waitForTimeout(300) // the treemap beside it follows its box
+      if (cardWidth) expect.soft((await card.boundingBox())?.width, `the card at ${width} px`).toBe(cardWidth)
+      expect.soft(await card.evaluate(textFaults), `at ${width} px`).toEqual([])
+    }
+  })
+}
+
+/** The demo's payouts with six-digit amounts, a bond with a code for a name, and names of one long word. */
+function bondPayouts(days: number) {
+  const answer = demoPayouts(days)
+  const papers: Record<string, { symbol: string; name: string }> = {
+    'demo-b1': { symbol: 'RU000A0DEMO1', name: '' },
+    'demo-b2': { symbol: '', name: 'DEMO-CAPITAL-HOLDING-001P-15' },
+    'demo-f1': { symbol: '', name: 'DEMO-INTERNATIONAL-CAPITAL-HOLDING-CORPORATION-001P-15' },
+  }
+  return {
+    ...answer,
+    payouts: answer.payouts?.map((p) => (p.amountIfHeld ? { ...p, amountIfHeld: '123456.78' } : p)),
+    papers: answer.papers?.map((p) => ({ ...p, ...papers[p.assetId] })),
+  }
+}
+
+/** Dates, codes and amounts on two lines though one has room, text cut off or out of the card, orphaned punctuation. */
+function textFaults(card: Element) {
+  const faults: string[] = []
+  const box = card.getBoundingClientRect()
+  const row = card.querySelector('[aria-label="Payouts by date"] li')!.getBoundingClientRect()
+  const inkOf = (text: Node, from: number, to: number) => {
+    const range = document.createRange()
+    range.setStart(text, from)
+    range.setEnd(text, to)
+    return [...range.getClientRects()].filter((r) => r.width > 0)
+  }
+  const tokens = /\b[A-Z0-9]+(?:-[A-Z0-9]+)+\b|RU000A\w+|\$[\d,.]*\d|[\d,]+\.\d+ [A-Z]{3}/g
+  const texts = document.createTreeWalker(card, NodeFilter.SHOW_TEXT)
+  for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+    const words = text.textContent!
+    const ink = inkOf(text, 0, words.length)
+    if (ink.some((r) => r.left < box.left + 8 || r.right > box.right - 8)) faults.push(`"${words}" leaves the card`)
+    for (let el = text.parentElement!; el !== card; el = el.parentElement!) {
+      const clip = el.getBoundingClientRect()
+      if (getComputedStyle(el).overflowX !== 'visible' && ink.some((r) => r.right > clip.right + 1)) faults.push(`"${words}" is cut off`)
+    }
+    for (const match of words.matchAll(tokens)) {
+      const rects = inkOf(text, match.index, match.index + match[0].length)
+      const lines = new Set(rects.map((r) => Math.round(r.top))).size
+      const length = rects.reduce((sum, r) => sum + r.width, 0)
+      if (lines > 1 && length <= row.width) faults.push(`"${match[0]}" is broken`)
+    }
+    if (/^[,.;:)]/.test(words) && Math.abs(inkOf(text, 0, 1)[0].left - row.left) < 1) faults.push(`"${words}" begins a line`)
+  }
+  if (document.documentElement.scrollWidth > window.innerWidth) faults.push('the page scrolls sideways')
+  return faults
+}

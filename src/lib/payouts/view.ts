@@ -29,7 +29,17 @@ export function payoutDays(param: string | undefined): number {
   return Number.isInteger(days) && days >= 1 && days <= MAX_DAYS ? days : DEFAULT_DAYS
 }
 
-export const paperLabel = (paper: PayoutPaper | undefined) => paper?.symbol || paper?.name || 'unnamed paper'
+/** The form of an ISIN. Exchange codes of bonds have it too, and blocked papers have the ISIN for a ticker. */
+const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/
+
+/** The symbol, when it is a code that says less than the name does; undefined for a ticker. */
+export function codeBehindName(paper: PayoutPaper | undefined): string | undefined {
+  const name = paper?.name?.trim()
+  return name && name !== paper?.symbol && ISIN.test(paper?.symbol ?? '') ? paper?.symbol : undefined
+}
+
+export const paperLabel = (paper: PayoutPaper | undefined) =>
+  (!codeBehindName(paper) && paper?.symbol?.trim()) || paper?.name?.trim() || 'unnamed paper'
 
 /** The source as the reader knows it, or a word that fits any. */
 const sourceName = (data: GetUpcomingPayoutsResponse) => (data.source ? sourceLabel(data.source) : 'the source')
@@ -195,12 +205,14 @@ export function paperGaps(data: GetUpcomingPayoutsResponse): PaperGaps | undefin
   if (missing.length + old.length === 0) return undefined
 
   const byReason = new Map<string, string[]>()
-  const add = (why: string, name: string) => byReason.set(why, [...(byReason.get(why) ?? []), name])
-  const source = sourceName(data)
-  for (const p of missing) add(`No schedule, ${reason(p.gap, source)}`, paperLabel(p))
-  for (const p of old) {
-    add(`More than 7 days old, ${reason(p.gap, source)}`, `${paperLabel(p)} (read ${p.readAt?.slice(0, 10)})`)
+  const add = (why: string, p: PayoutPaper, read?: string) => {
+    // Plain text with no link to the paper, so the code stands here.
+    const aside = [codeBehindName(p), read].filter(Boolean).join(', ')
+    byReason.set(why, [...(byReason.get(why) ?? []), paperLabel(p) + (aside && ` (${aside})`)])
   }
+  const source = sourceName(data)
+  for (const p of missing) add(`No schedule, ${reason(p.gap, source)}`, p)
+  for (const p of old) add(`More than 7 days old, ${reason(p.gap, source)}`, p, `read ${p.readAt?.slice(0, 10)}`)
   const what = [missing.length > 0 && 'missing', old.length > 0 && 'old'].filter(Boolean).join(' or ')
   return {
     summary: `${missing.length + old.length} of ${count(papers.length, 'paper')}: schedule ${what}`,

@@ -188,7 +188,38 @@ it('keeps bond offers apart from payouts, one line for a day', () => {
   const offers = screen.getByText(/^Bond offers/).closest('details')!
   expect(offers.open).toBe(false)
   expect(offers).toHaveTextContent('Bond offers, not payouts: 1, first on 2026-08-01')
-  expect(within(offers).getByRole('listitem')).toHaveTextContent('2026-08-01 B1, type O and C at the source')
+  expect(within(offers).getByRole('listitem')).toHaveTextContent('2026-08-01 B1 · type O and C at the source')
+})
+
+it('names a paper by its name when its symbol is an ISIN, in rows and offers, and keeps the ISIN in the row', () => {
+  show({
+    papers: [paper('b1', { symbol: 'RU000A0DEMO1', name: 'Demo Issuer 01', type: 'ASSET_TYPE_BOND' })],
+    payouts: [dividend({ assetId: 'b1', kind: 'PAYOUT_KIND_COUPON', status: 'PAYOUT_STATUS_SCHEDULED' })],
+    offers: [{ assetId: 'b1', date: '2026-08-01' }],
+  })
+  expect(within(rows()[0]).getByRole('link', { name: 'Demo Issuer 01' })).toHaveAttribute('href', '/assets/b1')
+  expect(rows()[0].textContent).toBe('2026-07-10Demo Issuer 01125.00 RUBCoupon · RU000A0DEMO1')
+  const offers = screen.getByText(/^Bond offers/).closest('details')!
+  expect(within(offers).getByRole('link', { name: 'Demo Issuer 01' })).toHaveAttribute('href', '/assets/b1')
+})
+
+it('tells offers of two papers of one name on one day apart by their codes', () => {
+  const twin = (assetId: string, symbol: string) => paper(assetId, { symbol, name: 'Demo Twin BO-01', type: 'ASSET_TYPE_BOND' })
+  show({
+    papers: [twin('b1', 'RU000A0DEMO1'), twin('b2', 'RU000A0DEMO2')],
+    offers: [{ assetId: 'b1', date: '2026-08-01', sourceType: 'O' }, { assetId: 'b2', date: '2026-08-01' }],
+  })
+  const offers = screen.getByText(/^Bond offers/).closest('details')!
+  expect(within(offers).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    '2026-08-01 Demo Twin BO-01 (RU000A0DEMO1) · type O at the source',
+    '2026-08-01 Demo Twin BO-01 (RU000A0DEMO2)',
+  ])
+})
+
+it('adds nothing to a row for a name of spaces', () => {
+  show({ papers: [paper('s1', { symbol: 'RU000A0DEMO1', name: '  ' })] })
+  expect(within(rows()[0]).getByRole('link', { name: 'RU000A0DEMO1' })).toBeInTheDocument()
+  expect(rows()[0].textContent).toBe('2026-07-10RU000A0DEMO1125.00 RUBDividend')
 })
 
 describe('papers without a current schedule', () => {

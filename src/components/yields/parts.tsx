@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { Badge } from './badge'
 import type { GetYieldAlertsResponse, YieldAlert, YieldRate, YieldSource } from '@/lib/api/backend-types'
 import {
@@ -133,6 +134,36 @@ export function AlertsPanel({
         </details>
       )}
     </div>
+  )
+}
+
+/** For sources the page has stopped asking for; nothing when there are none. */
+export function AskAgain({ data }: { data: YieldsData }) {
+  return data.askAgain ? <AskButton ask={data.askAgain} asking={data.asking} /> : null
+}
+
+function AskButton({ ask, asking }: { ask: () => void; asking?: boolean }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  // It goes once there is an answer. The focus must not go with it.
+  useLayoutEffect(() => {
+    const button = ref.current
+    return () => {
+      if (button && button === document.activeElement) {
+        button.closest<HTMLElement>('[role=tabpanel]')?.focus({ preventScroll: true })
+      }
+    }
+  }, [])
+  return (
+    <button
+      ref={ref}
+      type="button"
+      // Not disabled: that would drop the focus too.
+      aria-disabled={asking}
+      onClick={asking ? undefined : ask}
+      className="py-1 text-xs text-foreground underline underline-offset-2 hover:text-primary aria-disabled:cursor-default aria-disabled:opacity-60"
+    >
+      Ask again
+    </button>
   )
 }
 

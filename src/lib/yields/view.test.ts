@@ -251,6 +251,24 @@ describe('alerts', () => {
 })
 
 describe('a source not read in full', () => {
+  it('is not said to be read once nobody asks for it any more', () => {
+    const cbr = { source: 'cbr', available: true, unreadKinds: ['YIELD_KIND_MONEY_MARKET'] as YieldKind[], givenUp: true }
+    expect(partNote(cbr)).toBe('Bank of Russia did not answer in full in time. Not complete: Russian money market.')
+    expect(partNote({ ...cbr, available: false })).toBe('Bank of Russia did not answer in time: nothing of it is shown.')
+    expect(emptyKindReason('YIELD_KIND_MONEY_MARKET', withSources(cbr))).toBe('Did not answer in time: Bank of Russia')
+    const ruonia: YieldRate = { id: 'r', kind: 'YIELD_KIND_MONEY_MARKET', currency: 'RUB', rate: '19' }
+    expect(premiumText(ruonia, { rates: [], sources: [cbr] }).detail).toBe('not given. Bank of Russia: did not answer in time')
+  })
+
+  it('is awaited while any part still asks for it', () => {
+    const answer = { sources: [{ source: 'fred', unreadKinds: ['YIELD_KIND_US_TREASURY'] as YieldKind[] }] }
+    const merged = (...givenUp: boolean[]) =>
+      mergeYields(givenUp.map((g) => ({ kinds: ['YIELD_KIND_US_TREASURY'], data: answer, givenUp: g }))).sources[0].givenUp
+    expect(merged(true, true)).toBe(true)
+    expect(merged(true, false)).toBeUndefined()
+    expect(merged(false, true)).toBeUndefined()
+  })
+
   it('is named beside a premium that is not given', () => {
     const rate: YieldRate = { id: 'p', kind: 'YIELD_KIND_STABLECOIN', currency: 'USD', rate: '5' }
     const fred: YieldSource = { source: 'fred', available: true, unreadKinds: ['YIELD_KIND_US_TREASURY'] }

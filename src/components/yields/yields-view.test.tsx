@@ -164,6 +164,18 @@ describe('YieldsView', () => {
     expect(screen.getByText('Unavailable. Bank of Russia: status 503')).toBeInTheDocument()
   })
 
+  it('offers to ask again only for what it has stopped asking for', async () => {
+    const fred = { source: 'fred', unreadKinds: ['YIELD_KIND_US_TREASURY'] as YieldKind[] }
+    const { unmount } = show({ sources: [fred] })
+    expect(screen.queryByRole('button', { name: 'Ask again' })).toBeNull()
+    unmount()
+    const askAgain = vi.fn()
+    show({ sources: [{ ...fred, givenUp: true }], askAgain })
+    expect(screen.queryByText(/still being read/i)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }))
+    expect(askAgain).toHaveBeenCalledOnce()
+  })
+
   it('says a value is not stated rather than printing a zero', () => {
     show({ rates: [pool('p', '0', '5', { rate: undefined, premium: undefined, pool: {} })] })
     const row = within(table('DeFi stablecoin pools'))

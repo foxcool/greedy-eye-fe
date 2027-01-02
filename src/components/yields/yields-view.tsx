@@ -35,7 +35,7 @@ import {
   type YieldsData,
 } from '@/lib/yields/view'
 import { MyAssets } from './my-assets'
-import { AlertLine, AlertsPanel, BondDates, Marks, PremiumFigure, RateFigure, ValueDate } from './parts'
+import { AlertLine, AlertsPanel, AskAgain, BondDates, Marks, PremiumFigure, RateFigure, ValueDate } from './parts'
 
 const ANY = 'any'
 const SIZES = ['10000000', '100000000', '500000000', '1000000000']
@@ -184,13 +184,16 @@ function SourceNotes({ data }: { data: YieldsData }) {
   })
   if (notes.length === 0) return null
   return (
-    <ul aria-label="Sources that did not answer in full" className="space-y-1 rounded-md border border-border px-3 py-2">
-      {notes.map((n) => (
-        <li key={n} className="text-xs text-ge-attention">
-          {n}
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-1 rounded-md border border-border px-3 py-2">
+      <ul aria-label="Sources that did not answer in full" className="space-y-1">
+        {notes.map((n) => (
+          <li key={n} className="text-xs text-ge-attention">
+            {n}
+          </li>
+        ))}
+      </ul>
+      <AskAgain data={data} />
+    </div>
   )
 }
 

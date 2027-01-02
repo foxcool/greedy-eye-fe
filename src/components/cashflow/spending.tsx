@@ -1,12 +1,22 @@
 import { Fragment } from 'react'
+import Link from 'next/link'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { monthLabel } from '@/lib/cashflow/period'
+import { SWAPS_ID } from '@/lib/cashflow/swaps'
 import { percentText, usd, type Spending } from '@/lib/cashflow/view'
 import { FigureTile, Gaps, NOTHING } from './parts'
 
 const isPositive = (decimal: string) => Number(decimal) > 0
 
-export function SpendingTile({ period, data, error }: { period: string; data?: Spending; error?: string }) {
+export function SpendingTile({ period, data, swaps, swapsListed, error }: {
+  period: string
+  data?: Spending
+  /** How much of it may be swaps that came back, in words. */
+  swaps?: string
+  /** Whether the reader has a list of them on the page. */
+  swapsListed: boolean
+  error?: string
+}) {
   return (
     <FigureTile
       title="Spending"
@@ -20,7 +30,14 @@ export function SpendingTile({ period, data, error }: { period: string; data?: S
           ? [`${percentText(data.unclassifiedShare ?? 0)} not classified (${usd(data.unclassified)}), may be transfers`]
           : []
       }
-    />
+    >
+      {swaps && (
+        <p className="text-ge-attention">
+          {swaps}
+          {swapsListed && <>. <Link href={`#${SWAPS_ID}`} className="underline underline-offset-2">See the list</Link></>}
+        </p>
+      )}
+    </FigureTile>
   )
 }
 

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { WidgetCard } from '@/components/macro'
 
 // Red and green are for market moves, so neither income nor tax has a colour.
@@ -14,6 +15,7 @@ export function FigureTile({
   gaps,
   loading,
   error,
+  children,
 }: {
   title: string
   period: string
@@ -23,6 +25,8 @@ export function FigureTile({
   gaps: string[]
   loading: boolean
   error?: string
+  /** Said last, under what the figure leaves out. */
+  children?: ReactNode
 }) {
   return (
     <WidgetCard title={title} note={period} loading={loading && !error}>
@@ -41,6 +45,7 @@ export function FigureTile({
               {g}
             </p>
           ))}
+          {children}
         </div>
       )}
     </WidgetCard>

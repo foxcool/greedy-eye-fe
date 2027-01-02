@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { WidgetCard } from '@/components/macro'
 import { useRunway } from '@/hooks/use-runway'
 import type {
@@ -11,6 +12,7 @@ import type {
   ValuationCoverage,
 } from '@/lib/api/backend-types'
 import { BURN_WINDOW_MONTHS, money } from '@/lib/burn'
+import { SWAPS_ID, possibleSwapsInBurn } from '@/lib/cashflow/swaps'
 import { transferLines } from '@/lib/cashflow/view'
 import { DEMO_MODE } from '@/lib/config/data-source'
 import type { WidgetProps } from '../widget-registry'
@@ -35,11 +37,14 @@ export function RunwayCard({
   data,
   loading,
   error,
+  swapsListed = true,
 }: {
   title: string
   data?: GetRunwayResponse
   loading?: boolean
   error?: string
+  /** Whether there is a list of possible swaps to lead to. */
+  swapsListed?: boolean
 }) {
   return (
     <WidgetCard title={title} note={DEMO_MODE ? 'Demo data' : undefined} loading={loading}>
@@ -48,13 +53,13 @@ export function RunwayCard({
           Runway unavailable: {error || 'no answer from the backend'}
         </p>
       ) : (
-        <RunwayBody data={data} />
+        <RunwayBody data={data} swapsListed={swapsListed} />
       )}
     </WidgetCard>
   )
 }
 
-function RunwayBody({ data }: { data: GetRunwayResponse }) {
+function RunwayBody({ data, swapsListed }: { data: GetRunwayResponse; swapsListed: boolean }) {
   const [expanded, setExpanded] = useState(false)
   // With no burn the known terms are all there is to read, so they cannot be
   // folded away.
@@ -83,7 +88,7 @@ function RunwayBody({ data }: { data: GetRunwayResponse }) {
       <div className="text-muted-foreground tabular-nums">
         <p>stable only: {describeMonths(data.stableMonths, 'stable').text}</p>
         <p>without income: {describeMonths(data.monthsWithoutIncome, 'liquid').text}</p>
-        <BurnLine burn={data.burn} />
+        <BurnLine burn={data.burn} swapsListed={swapsListed} />
       </div>
 
       {!pinned && (
@@ -183,13 +188,22 @@ function leftOut(burn: GetBurnResponse): string[] {
   return transfers ? [transfers.summary] : []
 }
 
-function BurnLine({ burn }: { burn?: GetBurnResponse }) {
+function BurnLine({ burn, swapsListed }: { burn?: GetBurnResponse; swapsListed: boolean }) {
+  const swaps = possibleSwapsInBurn(burn)
   return (
     <div data-testid="runway-burn">
       <p>
         burn: {money(burn?.monthlyValue, burn?.valueDecimals)} a month{' '}
         <span className="rounded border border-border px-1 text-xs">{sourceLabel(burn)}</span>
       </p>
+      {swaps && (
+        <p className="text-xs">
+          {swaps}
+          {swapsListed && (
+            <>. <Link href={`/cashflow#${SWAPS_ID}`} className="underline underline-offset-2 hover:text-primary">See the list</Link></>
+          )}
+        </p>
+      )}
       {burn && <Lines items={leftOut(burn)} />}
     </div>
   )

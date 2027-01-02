@@ -39,6 +39,13 @@
 - Cash flow (`/cashflow`): income by month with gross, tax and net (GetIncomeReport),
   spending by month (GetSpendingReport) and the runway tile. Each sum says what it
   leaves out. The rules live in `lib/cashflow/view.ts`
+- Possible swaps: how much of the spending may be swaps across chains that came back
+  (`possible_swaps`), one line beside the spending and beside the burn of the runway
+  tile. A guess: no sum is changed by it. The list on `/cashflow#possible-swaps`
+  (ListSwapCandidates) confirms a pair through a plan (ConfirmSwap, dry run first). It
+  covers the reader's own accounts only, so it is hidden with somebody else's
+  portfolio chosen. Nothing is shown when there is none, and in the demo. The rules
+  live in `lib/cashflow/swaps.ts`
 - Yields (`/yields`, widget `yields`): what DeFi pools, OFZ, corporate bonds, RUONIA
   and US Treasuries pay (GetYieldRates) and open pool events (GetYieldAlerts). An
   observation, not advice: never ordered by rate, one section per currency, and
@@ -144,7 +151,7 @@ src/
 │   ├── use-runway.ts           # Runway (AnalyticsService.GetRunway / demo data)
 │   ├── use-macro.ts            # Macro snapshot (mock)
 │   ├── use-dashboard-config.ts # Dashboard layout (SettingsService / localStorage)
-│   ├── use-cashflow.ts         # Income and spending reports (backend / demo data)
+│   ├── use-cashflow.ts         # Income and spending reports (backend / demo data), possible swaps
 │   ├── use-yields.ts           # Yield rates and pool events (backend / demo data)
 │   ├── use-payouts.ts          # Upcoming dividends and coupons (backend / demo data)
 │   ├── use-holdings.ts  use-accounts.ts  use-assets.ts  use-prices.ts
